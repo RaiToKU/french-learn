@@ -2,7 +2,7 @@
 window.APP = window.APP || {};
 (function () {
   var U = APP.util;
-  APP.version = '1.5.3';
+  APP.version = '1.5.4';
   var appEl = null;
   var lastHash = null;
 

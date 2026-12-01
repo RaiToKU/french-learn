@@ -244,11 +244,18 @@ window.APP = window.APP || {};
     return /^[aeiouyéèêàâîôûh]/.test(f) ? pron.charAt(0) + "'" : pron + ' ';
   }
 
-  P.verbPres = function (word) {
+  /* 少数动词的词表把自反代词直接写进了变位形（dépêcher 存成 me dépêche / te dépêches / se dépêche），
+     取用前统一剥掉，代词式动词再按人称自己加；「assieds / assois」这种两可拼写拆开各自处理 */
+  var LEAD_PRON = /^(?:m['’]|t['’]|s['’]|me\s+|te\s+|se\s+|nous\s+|vous\s+)/i;
+  function bareForm(v) { return String(v).replace(LEAD_PRON, ''); }
+  function variants(f) { return String(f).split(/\s*\/\s*/); }
+
+  /* 词条 → 变位数据：带补语的词条（s'occuper de / renoncer à / dépendre de）先剥掉补语，
+     再试代词式还原（se lever → lever）；现在时与命令式共用这一层 */
+  P.verbHit = function (word) {
     var base = P.verbForms();
     if (!base) return null;
     var w = String(word || '').toLowerCase();
-    /* 带补语的词条（s'occuper de / renoncer à / dépendre de）先剥掉补语，再试代词式还原 */
     var bare = w.replace(/\s+(?:de|d['’]|à|a|sur|dans|avec|pour|chez|qch|qqn|quelqu'un|quelque\s+chose)\b.*$/, '').trim();
     var hit = null, reflex = false;
     [w, bare].forEach(function (cand) {
@@ -257,11 +264,47 @@ window.APP = window.APP || {};
       var m = /^(?:se\s+|s['’])/.exec(cand);
       if (m && base[cand.slice(m[0].length)]) { hit = base[cand.slice(m[0].length)]; reflex = true; }
     });
-    if (!hit || !hit.pres || hit.pres.length !== 6 || hit.pres.some(function (f) { return !f; })) return null;
-    if (!reflex) return {forms: hit.pres, reflex: false};
+    return hit ? {hit: hit, reflex: reflex} : null;
+  };
+
+  P.verbPres = function (word) {
+    var got = P.verbHit(word);
+    if (!got) return null;
+    var p = got.hit.pres;
+    if (!p || p.length !== 6 || p.some(function (f) { return !f; })) return null;
+    if (!got.reflex) {
+      return {forms: p.map(function (f) { return variants(f).map(bareForm).join(' / '); }), reflex: false};
+    }
     return {
       reflex: true,
-      forms: hit.pres.map(function (f, i) { return reflexPrefix(i, f) + f; })
+      forms: p.map(function (f, i) {
+        return variants(f).map(function (v) {
+          var b = bareForm(v);
+          return reflexPrefix(i, b) + b;
+        }).join(' / ');
+      })
+    };
+  };
+
+  /* 词典详情里的「命令式」：只有 tu / nous / vous 三个人称。
+     数据里 tu 形已按规则去过 -s（parle / va / aie）；代词式动词要把自反代词
+     挪到动词后并加连字符（lève-toi / levons-nous / levez-vous）。 */
+  var IMPV_PRON = ['toi', 'nous', 'vous'];
+  var IMPV_PERSONS = [1, 3, 4];        /* tu / nous / vous 在六人称表里的下标 */
+  function impvForm(form, pron) {
+    return variants(form).map(function (v) {
+      var b = bareForm(v);
+      return pron ? b + '-' + pron : b;
+    }).join(' / ');
+  }
+  P.verbImpv = function (word) {
+    var got = P.verbHit(word);
+    if (!got) return null;
+    var f = got.hit.impv;
+    if (!f || f.length !== 3 || f.some(function (x) { return !x; })) return null;
+    return {
+      reflex: got.reflex,
+      forms: f.map(function (x, i) { return impvForm(x, got.reflex ? IMPV_PRON[i] : ''); })
     };
   };
 
@@ -534,10 +577,24 @@ window.APP = window.APP || {};
     var rows = forms.map(function (f, i) {
       return '<div class="conj-row"><span class="p">' + P.CJ_PERSONS[i] + '</span><span class="f">' + U.esc(f) + '</span></div>';
     }).join('');
-    return '<div class="conj-box">' +
+    var impv = P.verbImpv(it.w);
+    var impvHTML = '';
+    if (impv) {
+      impvHTML = '<div class="conj-box conj-impv">' +
+        '<div class="row between" style="margin-bottom:4px"><b class="small">命令式' +
+          (impv.reflex ? '（代词式）' : '') + '</b>' +
+        '<span class="muted small">tu / nous / vous</span></div>' +
+        impv.forms.map(function (f, i) {
+          return '<div class="conj-row"><span class="p">' + P.CJ_PERSONS[IMPV_PERSONS[i]] + '</span><span class="f">' + U.esc(f) + '</span></div>';
+        }).join('') +
+        '<div class="conj-note" style="margin-top:4px">' +
+          (impv.reflex ? '代词后置并加连字符：Lève-toi !' : '-er 动词 tu 形不带 -s（parle），接 en / y 时加回（parles-en）') +
+        '</div></div>';
+    }
+    return '<div class="conj-box conj-pres">' +
       '<div class="row between" style="margin-bottom:4px"><b class="small">现在时' +
         (got.reflex ? '（代词式）' : (posIsVerb ? '' : '（该词亦作动词）')) + '</b>' +
-      '<span class="muted small">' + U.esc(it.w) + '</span></div>' + rows + '</div>';
+      '<span class="muted small">' + U.esc(it.w) + '</span></div>' + rows + '</div>' + impvHTML;
   };
 
   /* 变位练习：时式多选 */
