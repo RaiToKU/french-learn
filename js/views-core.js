@@ -224,7 +224,10 @@ window.APP = window.APP || {};
   P.inVerbSet = function (word) {
     var list = FR.LEXICON_META && FR.LEXICON_META.verbSet;
     if (!list) return false;
-    if (!P._vset) { P._vset = {}; list.forEach(function (x) { P._vset[x] = 1; }); }
+    if (!P._vset) {
+      P._vset = {};
+      list.forEach(function (x) { P._vset[String(x).replace(/’/g, "'")] = 1; });   /* 与词条归一化对齐 */
+    }
     var w = String(word || '').toLowerCase().replace(/’/g, "'");
     var hit = false;
     [w, bareWord(w)].forEach(function (cand) {
@@ -315,7 +318,8 @@ window.APP = window.APP || {};
     var got = P.verbHit(word);
     if (!got) return null;
     /* 无人称动词没有命令式：il faut / il pleut / il s'agit */
-    if (IMPERSONAL.indexOf(got.inf) >= 0 || /^s['’]agir$/.test(String(word || '').toLowerCase())) return null;
+    if (IMPERSONAL.indexOf(got.inf) >= 0 ||
+        /^s['’]agir$/.test(String(word || '').toLowerCase().replace(/’/g, "'"))) return null;
     var f = got.hit.impv;
     if (!f || f.length !== 3 || f.some(function (x) { return !x; })) return null;
     return {

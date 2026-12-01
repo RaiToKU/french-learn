@@ -258,7 +258,10 @@ git add -A && git commit -m "xxx" && git push
 
 ## 版本与更新日志
 
-**v1.5.5（当前）**
+**v1.5.6（当前）**
+- codex 复核后剩下的两条 P2：排版撇号 `’` 的归一化补齐 —— `s’agir` 这类输入现在也会被无人称拦截；`LEXICON_META.verbSet` 的键同样归一化后再比对，避免带撇号写法的动词被漏判
+
+**v1.5.5**
 - codex 独立 review 抓出 3 条 P1，全部修掉：
   - 词表里有 23 条键本身带 `s'`（`s'abonner`、`s'enfuir`…），直查命中时没被认成代词式，现在时和命令式都丢了自反代词 —— 现在按代词式显示（`abonne-toi`、`enfuis-toi`）
   - `balayer / payer / essayer / effrayer / rayer / bégayer` 六条 tu 命令式沿用了直陈式的 -s（`balaies / paies`），现在统一去掉（`balaie / paye`）
