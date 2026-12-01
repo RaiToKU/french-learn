@@ -258,7 +258,18 @@ git add -A && git commit -m "xxx" && git push
 
 ## 版本与更新日志
 
-**v1.5.4（当前）**
+**v1.5.5（当前）**
+- codex 独立 review 抓出 3 条 P1，全部修掉：
+  - 词表里有 23 条键本身带 `s'`（`s'abonner`、`s'enfuir`…），直查命中时没被认成代词式，现在时和命令式都丢了自反代词 —— 现在按代词式显示（`abonne-toi`、`enfuis-toi`）
+  - `balayer / payer / essayer / effrayer / rayer / bégayer` 六条 tu 命令式沿用了直陈式的 -s（`balaies / paies`），现在统一去掉（`balaie / paye`）
+  - `dépêcher / fâcher / relaxer` 的释义是「（se ~）…」、词表也按代词式存，上一版剥掉代词后显示成「je dépêche」这类非代词式，已改回代词式显示
+- 另外两条 P2 也一并处理：
+  - 补语剥离里 `\b` 对 `à` 不生效，`renoncer à / nuire à / s'adapter à / s'engager à` 一直查不到变位 —— 换成正则前瞻后能查到了（现在时 + 命令式共用）
+  - 命令式下面那句「-er 动词 tu 形不带 -s」以前对所有动词都显示，现在只在 -er 动词上出现
+- 顺带：词条归一化把排版撇号 `’` 也归到 `'`，从别处粘贴的 `s’abonner` 能直接查到；`P.inVerbSet` 与 `P.verbHit` 共用同一套补语/代词式解析，不会再漂
+- 回归 358 项断言（新增：`s'abonner` 的代词式、`-ayer` 去 -s、`à` 补语）
+
+**v1.5.4**
 - 词条详情除了现在时，再给一块**命令式**（tu / nous / vous 三个人称，1,351 个动词全覆盖）：
   - 直接读 `data/verb-forms.js` 第五段，tu 形按规则不带 -s（parle / va / aie / sache / veuille）
   - 代词式动词把自反代词挪到动词后并加连字符：lève-toi / levons-nous / levez-vous

@@ -214,18 +214,23 @@ window.APP = window.APP || {};
     };
   };
 
+  /* 剥掉词条尾巴上的补语（s'occuper de / renoncer à / dépendre de）。\b 对 à 这类非 ASCII
+     字符不生效，所以用「后面是空白或结尾」判断，`renoncer à` 才剥得掉 */
+  var COMPLEMENT_RE = /\s+(?:de|d['’]|à|a|sur|dans|avec|pour|chez|qch|qqn|quelqu'un|quelque\s+chose)(?=\s|$).*$/;
+  var REFLEX_RE = /^(?:se\s+|s['’])/;
+  function bareWord(w) { return String(w).replace(COMPLEMENT_RE, '').trim(); }
+
   /* 词条是不是动词：先看词性，再看 meta 里的动词清单（词性标成名词但实际也作动词的，如 lever / déjeuner） */
   P.inVerbSet = function (word) {
     var list = FR.LEXICON_META && FR.LEXICON_META.verbSet;
     if (!list) return false;
     if (!P._vset) { P._vset = {}; list.forEach(function (x) { P._vset[x] = 1; }); }
-    var w = String(word || '').toLowerCase();
-    var bare = w.replace(/\s+(?:de|d['’]|à|a|sur|dans|avec|pour|chez|qch|qqn|quelqu'un|quelque\s+chose)\b.*$/, '').trim();
+    var w = String(word || '').toLowerCase().replace(/’/g, "'");
     var hit = false;
-    [w, bare].forEach(function (cand) {
+    [w, bareWord(w)].forEach(function (cand) {
       if (hit || !cand) return;
       if (P._vset[cand]) { hit = true; return; }
-      var m = /^(?:se\s+|s['’])/.exec(cand);
+      var m = REFLEX_RE.exec(cand);
       if (m && P._vset[cand.slice(m[0].length)]) hit = true;
     });
     return hit;
@@ -255,16 +260,23 @@ window.APP = window.APP || {};
   P.verbHit = function (word) {
     var base = P.verbForms();
     if (!base) return null;
-    var w = String(word || '').toLowerCase();
-    var bare = w.replace(/\s+(?:de|d['’]|à|a|sur|dans|avec|pour|chez|qch|qqn|quelqu'un|quelque\s+chose)\b.*$/, '').trim();
-    var hit = null, reflex = false;
-    [w, bare].forEach(function (cand) {
+    var w = String(word || '').toLowerCase().replace(/’/g, "'");
+    var hit = null, inf = '', stripped = false;
+    [w, bareWord(w)].forEach(function (cand) {
       if (!cand || hit) return;
-      if (base[cand]) { hit = base[cand]; return; }
-      var m = /^(?:se\s+|s['’])/.exec(cand);
-      if (m && base[cand.slice(m[0].length)]) { hit = base[cand.slice(m[0].length)]; reflex = true; }
+      if (base[cand]) { hit = base[cand]; inf = cand; return; }
+      var m = REFLEX_RE.exec(cand);
+      if (m && base[cand.slice(m[0].length)]) {
+        hit = base[cand.slice(m[0].length)]; inf = cand.slice(m[0].length); stripped = true;
+      }
     });
-    return hit ? {hit: hit, reflex: reflex} : null;
+    if (!hit) return null;
+    /* 代词式有两种来源：词表键本身带 s'（s'abonner 等 23 条），或词表把代词写进了变位形
+       （dépêcher 存成 me dépêche，它的释义是「（se ~）赶快」）。两种都按代词式显示。 */
+    var reflex = stripped || REFLEX_RE.test(inf) ||
+      LEAD_PRON.test(String((hit.pres || [''])[0])) ||
+      LEAD_PRON.test(String((hit.impv || [''])[0]));
+    return {hit: hit, reflex: reflex, inf: inf.replace(REFLEX_RE, ''), er: /er$/.test(inf.replace(REFLEX_RE, ''))};
   };
 
   P.verbPres = function (word) {
@@ -286,25 +298,30 @@ window.APP = window.APP || {};
     };
   };
 
-  /* 词典详情里的「命令式」：只有 tu / nous / vous 三个人称。
-     数据里 tu 形已按规则去过 -s（parle / va / aie）；代词式动词要把自反代词
-     挪到动词后并加连字符（lève-toi / levons-nous / levez-vous）。 */
+  /* 词典详情里的「命令式」：只有 tu / nous / vous 三个人称。代词式动词把自反代词挪到
+     动词后并加连字符（lève-toi / levons-nous / levez-vous）；-er 动词的 tu 形不带 -s，
+     词表里 balayer / payer 这类仍带着直陈式的 -s（balaies / paies），这里补一刀。 */
   var IMPV_PRON = ['toi', 'nous', 'vous'];
   var IMPV_PERSONS = [1, 3, 4];        /* tu / nous / vous 在六人称表里的下标 */
-  function impvForm(form, pron) {
+  var IMPERSONAL = ['falloir', 'pleuvoir', 'neiger', 'grêler', 'bruiner', 'tonner'];
+  function impvForm(form, pron, dropS) {
     return variants(form).map(function (v) {
       var b = bareForm(v);
+      if (dropS) b = b.replace(/s$/, '');     /* 接 en / y 时要加回来（parles-en），这里只给原形 */
       return pron ? b + '-' + pron : b;
     }).join(' / ');
   }
   P.verbImpv = function (word) {
     var got = P.verbHit(word);
     if (!got) return null;
+    /* 无人称动词没有命令式：il faut / il pleut / il s'agit */
+    if (IMPERSONAL.indexOf(got.inf) >= 0 || /^s['’]agir$/.test(String(word || '').toLowerCase())) return null;
     var f = got.hit.impv;
     if (!f || f.length !== 3 || f.some(function (x) { return !x; })) return null;
     return {
       reflex: got.reflex,
-      forms: f.map(function (x, i) { return impvForm(x, got.reflex ? IMPV_PRON[i] : ''); })
+      er: got.er,
+      forms: f.map(function (x, i) { return impvForm(x, got.reflex ? IMPV_PRON[i] : '', i === 0 && got.er); })
     };
   };
 
@@ -580,6 +597,8 @@ window.APP = window.APP || {};
     var impv = P.verbImpv(it.w);
     var impvHTML = '';
     if (impv) {
+      var impvNote = impv.reflex ? '代词后置并加连字符：Lève-toi !'
+        : (impv.er ? '-er 动词 tu 形不带 -s（parle），接 en / y 时加回（parles-en）' : '');
       impvHTML = '<div class="conj-box conj-impv">' +
         '<div class="row between" style="margin-bottom:4px"><b class="small">命令式' +
           (impv.reflex ? '（代词式）' : '') + '</b>' +
@@ -587,9 +606,8 @@ window.APP = window.APP || {};
         impv.forms.map(function (f, i) {
           return '<div class="conj-row"><span class="p">' + P.CJ_PERSONS[IMPV_PERSONS[i]] + '</span><span class="f">' + U.esc(f) + '</span></div>';
         }).join('') +
-        '<div class="conj-note" style="margin-top:4px">' +
-          (impv.reflex ? '代词后置并加连字符：Lève-toi !' : '-er 动词 tu 形不带 -s（parle），接 en / y 时加回（parles-en）') +
-        '</div></div>';
+        (impvNote ? '<div class="conj-note" style="margin-top:4px">' + impvNote + '</div>' : '') +
+        '</div>';
     }
     return '<div class="conj-box conj-pres">' +
       '<div class="row between" style="margin-bottom:4px"><b class="small">现在时' +
