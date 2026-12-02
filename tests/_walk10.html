@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<script>
+var log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+function frame(hash){ return new Promise(function(res){ var f=document.createElement('iframe'); f.style.cssText='width:520px;height:900px;border:0'; f.src='../index.html'+hash; f.onload=function(){ res(f); }; document.body.appendChild(f); }); }
+(async function(){
+try{
+  /* 第一页：扩展词表相关行为 */
+  var f1=await frame('#/lib/lexicon'); var w1=f1.contentWindow, d1=f1.contentDocument;
+  await wait(400);
+  var badge=(d1.querySelector('.tabstrip')||{}).textContent||'';
+  var want=String((w1.FR.LEXICON_META&&w1.FR.LEXICON_META.totalAll)||'');
+  chk('count.no-flicker', !!want && badge.indexOf(want)>=0, badge.slice(0,16));
+  chk('detail.lazy', !w1.APP.loader.detailLoaded(), 'detailLoaded=' + w1.APP.loader.detailLoaded());
+  var before=d1.querySelectorAll('script[src*="lexicon-ext"]').length;
+  var chip=d1.querySelector('[data-act=lexLevel][data-v="EXT"]');
+  if (chip) chip.click();
+  await wait(1500);
+  /* 词库页渲染时就会自动补拉扩展表，点击 chip 只该复用同一个下载（单飞锁）——断言「页面里始终只有 1 个 ext script」 */
+  chk('ext.single-script', d1.querySelectorAll('script[src*="lexicon-ext"]').length === 1,
+    '当前 ' + d1.querySelectorAll('script[src*="lexicon-ext"]').length + ' 个（点击前 ' + before + '）');
+  chk('ext.loaded', (w1.APP.catalog.ext||[]).length>2000, (w1.APP.catalog.ext||[]).length);
+  /* 造一张真卡 + 一张幽灵卡（模拟词表重建后失效的 id） */
+  var ext=w1.APP.catalog.ext[0];
+  w1.APP.store.add(ext.id);
+  w1.APP.store.data.cards['lx:EXT:deadbeef|ghost']={box:1,due:Date.now()-1000,reps:1,lapses:0,last:0,sig:'ghost'};
+  w1.APP.store.persist();
+  chk('seed.cards', Object.keys(w1.APP.store.data.cards).length>=2, Object.keys(w1.APP.store.data.cards).length);
+  f1.remove();
+
+  /* 第二页：重新打开 App（同浏览器配置），幽灵卡应被清理、真卡保留 */
+  var f2=await frame('#/home'); var w2=f2.contentWindow;
+  for(var i=0;i<40;i++){ await wait(250); if(w2.APP.loader.extLoaded()) break; }
+  await wait(400);
+  chk('ext.boot-loads-iff-card', w2.APP.loader.extLoaded());
+  chk('ext.stale-card-cleaned', !w2.APP.store.data.cards['lx:EXT:deadbeef|ghost']);
+  chk('ext.real-card-kept', !!w2.APP.store.data.cards[ext.id]);
+  /* 扩展表载入后，手里的扩展卡应该重新出现在复习队列里（旧写法 || extLoaded() 恒真） */
+  chk('ext.due-scope', w2.APP.store.dueList().some(function(id){ return id.indexOf('lx:EXT:')===0; }),
+    w2.APP.store.dueList().length);
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+})();
+</script></body></html>

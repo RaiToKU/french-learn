@@ -18,8 +18,13 @@ for f in "$ROOT"/tests/*.html; do
         --user-data-dir="/tmp/fr-test-$RANDOM" --window-size=560,960 \
         --virtual-time-budget=60000 --dump-dom "http://127.0.0.1:$PORT/tests/$name" 2>/dev/null \
         | grep -o '<title>[^<]*' | sed 's/<title>//')
-  ok=$(echo "$out" | grep -o ':ok' | wc -l | tr -d ' ')
-  bad=$(echo "$out" | tr '|' '\n' | grep ':FAIL' | sed 's/^ *//' | tr '\n' ' ')
+  ok=$(printf '%s' "$out" | grep -o ':ok' | wc -l | tr -d ' ')
+  skip=$(printf '%s' "$out" | grep -o ':skip' | wc -l | tr -d ' ')
+  bad=$(printf '%s' "$out" | tr '|' '\n' | grep ':FAIL' | sed 's/^ *//' | tr '\n' ' ')
+  # 一项断言都没产出（ok 与 skip 都算产出）= 假绿：页面报错 / iframe 路径写错时标题会停在 pending
+  if [ $((ok + skip)) -eq 0 ] && [ -z "$bad" ]; then
+    bad="该页没有产出任何断言（标题:${out:-空}） "
+  fi
   total=$((total + ok))
   printf '%-16s %3s ok %s\n' "$name" "$ok" "${bad:+| $bad}"
   [ -n "$bad" ] && failed=1

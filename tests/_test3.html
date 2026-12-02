@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/me" style="width:520px;height:900px;border:0"></iframe>
+<script>
+/* 词卡签名校验（id = 内容指纹之后）：
+   ① 键存在但缺 sig 的卡 → 补上 sig；
+   ② 键存在但 sig 不匹配 → 删；
+   ③ 键在 catalog 里找不到（孤儿卡）→ 删。 */
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  await wait(900);
+  var w=f.contentWindow, st=w.APP.store;
+  var ids=w.APP.catalog.lexicon.map(function(i){return i.id;}).slice(0,2);
+  st.data.cards[ids[0]]={box:3, due:Date.now(), reps:2, lapses:0, last:0};
+  st.data.cards[ids[1]]={box:1, due:Date.now(), reps:0, lapses:0, last:0, sig:'WRONG-SIGNATURE'};
+  st.data.cards['lx:A1:orphan']={box:1, due:Date.now(), reps:0, lapses:0, last:0};
+  w.APP.verifyCards();
+  var adopt=st.data.cards[ids[0]];
+  chk('sig.adopt-missing', !!adopt && !!adopt.sig, adopt && adopt.sig);
+  chk('sig.drop-wrong', !st.data.cards[ids[1]], String(st.data.cards[ids[1]]));
+  chk('sig.drop-orphan', !st.data.cards['lx:A1:orphan'], String(st.data.cards['lx:A1:orphan']));
+  chk('storage.writable', st.storageOK === true, String(st.storageOK));
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

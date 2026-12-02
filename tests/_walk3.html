@@ -1,0 +1,106 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/home" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(300);
+  await w.APP.loader.load(['A1','A2']); await w.APP.loader.loadForms();
+  function q(sel){ return d.querySelector(sel); }
+  function click(sel){ var el=q(sel); if(el){ el.click(); return true; } return false; }
+  function type(id,v){ var el=d.getElementById(id); if(!el) return false; el.value=v; el.dispatchEvent(new w.Event('input',{bubbles:true})); return true; }
+  async function start(route, action, sess){
+    w.location.hash=route; await wait(220);
+    if (w.APP.actions[action]) w.APP.actions[action]();
+    for(var i=0;i<50;i++){ await wait(150); var s=eval('w.'+sess); if(s && (s.items||s.cards||s.grid)) return s; }
+    return eval('w.'+sess);
+  }
+  function size(s){ return s ? ((s.items&&s.items.length)||(s.cards&&s.cards.length)||(s.grid&&s.grid.length)||0) : 0; }
+
+  /* build */
+  var s=await start('#/train/build','startBuild','APP.session.build');
+  chk('build.session', size(s)>0, size(s));
+  click('[data-act=buildPick]'); click('[data-act=buildPick]'); click('[data-act=buildCheck]'); await wait(200);
+  click('[data-act=buildNext]'); await wait(200);
+  chk('build.next', w.APP.session.build.idx===1, w.APP.session.build.idx);
+
+  /* listen */
+  s=await start('#/train/listen','startListen','APP.session.listen');
+  chk('listen.session', size(s)>0, size(s));
+  type('listenInput', s.items[0].answer || 'test'); click('[data-act=listenCheck]'); await wait(250);
+  click('[data-act=listenNext]'); await wait(200);
+  chk('listen.next', w.APP.session.listen.idx===1, w.APP.session.listen.idx);
+
+  /* quiz */
+  s=await start('#/train/quiz','startQuiz','APP.session.quiz');
+  chk('quiz.session', size(s)>0, size(s));
+  click('[data-act=dquizPick]'); await wait(200); click('[data-act=dquizNext]'); await wait(200);
+  chk('quiz.next', w.APP.session.quiz.idx===1, w.APP.session.quiz.idx);
+
+  /* close */
+  s=await start('#/train/close','startClose','APP.session.close');
+  chk('close.session', size(s)>0, size(s));
+  type('closeInput', s.items[0].w); click('[data-act=closeCheck]'); await wait(250);
+  click('[data-act=closeNext]'); await wait(200);
+  chk('close.next', w.APP.session.close.idx===1, w.APP.session.close.idx);
+
+  /* conj */
+  s=await start('#/train/conj','startConj','APP.session.conj');
+  chk('conj.session', size(s)>0, size(s));
+  click('[data-act=conjPick]'); await wait(200); click('[data-act=conjNext]'); await wait(200);
+  chk('conj.next', w.APP.session.conj.idx===1, w.APP.session.conj.idx);
+
+  /* spell */
+  s=await start('#/train/spell','startSpell','APP.session.spell');
+  chk('spell.session', size(s)>0, size(s));
+  type('spellInput', s.items[0].w); click('[data-act=spellCheck]'); await wait(250);
+  click('[data-act=spellNext]'); await wait(200);
+  chk('spell.next', w.APP.session.spell.idx===1, w.APP.session.spell.idx);
+
+  /* judge */
+  s=await start('#/train/judge','startJudge','APP.session.judge');
+  chk('judge.session', size(s)>0, size(s));
+  click('[data-act=judgePick]'); await wait(200); click('[data-act=judgeNext]'); await wait(200);
+  chk('judge.next', w.APP.session.judge.idx===1, w.APP.session.judge.idx);
+
+  /* mix（按题型分支） */
+  s=await start('#/train/mix','startMix','APP.session.mix');
+  chk('mix.session', size(s)>0, size(s));
+  var kind = s.items[0].kind;
+  if (kind==='judge') click('[data-act=mixPick][data-v=yes]');
+  else if (kind==='conj' || kind==='gram') click('[data-act=mixPick][data-i="0"]');
+  else { type('mixInput', s.items[0].w); click('[data-act=mixCheck]'); }
+  await wait(300);
+  chk('mix.answered', s.items[0].picked!=null || s.items[0].checked || s.items[0].ans!=null, kind+':'+(s.items[0].picked!=null||s.items[0].checked||s.items[0].ans!=null));
+  click('[data-act=mixNext]'); await wait(250);
+  chk('mix.next', w.APP.session.mix.idx===1, w.APP.session.mix.idx);
+
+  /* 游戏 */
+  s=await start('#/games/match','startMatch','APP.session.match');
+  chk('match.session', size(s)>0, size(s));
+  var cards=d.querySelectorAll('[data-act=matchPick]');
+  if (cards[0]) cards[0].click(); await wait(120);
+  if (cards[1]) cards[1].click(); await wait(250);
+  chk('match.pick2', w.APP.session.match.sel!==null || w.APP.session.match.matched>0, JSON.stringify({sel:w.APP.session.match.sel, matched:w.APP.session.match.matched}));
+
+  s=await start('#/games/sprint','startSprint','APP.session.sprint');
+  chk('sprint.session', size(s)>0, size(s));
+  click('[data-act=sprintPick]'); await wait(200);
+  chk('sprint.answered', w.APP.session.sprint.items[w.APP.session.sprint.idx ? w.APP.session.sprint.idx-1 : 0].picked!=null || w.APP.session.sprint.idx>0 || w.APP.session.sprint.score>0);
+
+  s=await start('#/games/audio','startAudio','APP.session.audio');
+  chk('audio.session', size(s)>0, size(s));
+  click('[data-act=audioPick]'); await wait(200);
+  chk('audio.answered', w.APP.session.audio.checked===true, w.APP.session.audio.checked);
+
+  s=await start('#/games/conj','startGConj','APP.session.gconj');
+  chk('gconj.session', size(s)>0, size(s));
+  click('[data-act=gconjPick]'); await wait(200);
+  chk('gconj.answered', w.APP.session.gconj.idx>0 || w.APP.session.gconj.score>0 || !!w.APP.session.gconj.finished);
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

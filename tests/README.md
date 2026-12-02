@@ -22,6 +22,10 @@ CHROME=/path/to/chrome bash tests/run.sh
 | `_walk8.html` | 扩展词加进复习队列后，复习卡片正常渲染（无 undefined） |
 | `_walk9.html` | 扩展词表载入失败 → chip 变「重试」→ 点击恢复 |
 | `_walk10.html` | 计数不闪烁 / 词频按需加载 / 扩展 chip 单次下载 / 扩展卡校验与幽灵卡清理 |
+| `_walk11.html` | 复习评分计入今日「答对」任务 / 扩展卡暂缓提示与重试 / 同形词性合并 / 无人称命令式 / 归一化缓存 |
 
 注意：headless Chrome 的最小窗口宽度约 500px，直接用 `--window-size=390` 截图会看起来被裁；
 测窄屏要用 iframe 指定宽度（`_walk5.html?w=390` 就是这么做的）。
+
+`run.sh` 有一条硬规则：**某页一项断言都没产出就算失败**。iframe 路径写错时页面会 404、标题停在
+`pending`，这种「绿」是假的（`_test3` / `_test6` 曾经因此静默失效过）。

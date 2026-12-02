@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/review" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(900);
+  var st=w.APP.store, P=w.APP.part;
+  function quest(id){ var q=st.quests().filter(function(x){return x.id===id;})[0]; return q?q.progress:null; }
+
+  /* 1. 复习评分要同时进「累计答对」和今日「答对 20 道题」任务；「忘记」只算错 */
+  var q0=quest('correct20'), t0=st.data.totals.correct;
+  st.grade('lx:A1:walk11a','good');
+  chk('grade.totals', st.data.totals.correct===t0+1, t0+'→'+st.data.totals.correct);
+  chk('grade.quest-today', quest('correct20')===q0+1, q0+'→'+quest('correct20'));
+  st.grade('lx:A1:walk11b','again');
+  chk('grade.again-not-correct', quest('correct20')===q0+1, '忘记后 ' + quest('correct20'));
+
+  /* 2. 扩展卡到期但扩展表没载入 → 复习页显式提示（不能静默少卡）
+        先用一张真实扩展词卡：重建 catalog 时孤儿卡会被签名校验清掉，伪 id 测不出「回到队列」 */
+  await w.APP.loader.loadExt();
+  var extId = (w.APP.catalog.ext || [])[0].id;
+  delete w.FR.LEXICON.EXT;                  /* 伪造「扩展表没载入」 */
+  st.add(extId);
+  w.APP.render(); await wait(300);
+  chk('ext.held-count', st.extHeld()>=1, st.extHeld());
+  chk('ext.held-notice', /重试载入/.test(d.body.textContent), (d.querySelector('[data-act=reloadExt]')||{}).textContent);
+
+  /* 3. 点「重试载入」→ 扩展表到位 → 提示消失，且那张卡真的回到复习队列 */
+  var btn=d.querySelector('[data-act=reloadExt]');
+  if(btn){ btn.click(); await wait(2000);
+    chk('ext.retry-clears', st.extHeld()===0, st.extHeld());
+    chk('ext.retry-loads', (w.APP.catalog.ext||[]).length>2000, (w.APP.catalog.ext||[]).length);
+    chk('ext.card-back-in-queue', st.dueList().indexOf(extId)>=0, st.dueList().length);
+  } else { chk('ext.retry-clears', false, '没找到重试按钮'); }
+
+  /* 4. 同形不同词性合并：adhérent 同时保留「党员」并标成双词性（名词优先） */
+  w.location.hash='#/lib/lexicon'; await wait(600);
+  w.APP.ui.lexQuery='adhérent'; w.APP.ui.lexLevel='EXT'; w.APP.render(); await wait(400);
+  var body=d.body.textContent;
+  chk('ext.merge-pos', /n\.\/adj\./.test(body), '');
+  chk('ext.merge-gloss', /党员/.test(body), '');
+  w.APP.ui.lexQuery=''; w.APP.ui.lexLevel='A1';
+
+  /* 5. 无人称：s'agir / s'agir de 不给命令式，agir 仍给 */
+  await w.APP.loader.loadForms(); await wait(300);
+  chk('impv.s-agir-de', P.verbImpv("s'agir de")===null, JSON.stringify(P.verbImpv("s'agir de")));
+  chk('impv.agir', (function(){ var r=P.verbImpv('agir'); return !!(r && r.forms[0]==='agis'); })(), '');
+
+  /* 6. 词形归一化缓存不再挂在词条对象上（catalog 重建后仍有效） */
+  var it=w.APP.catalog.lexicon[0];
+  w.APP.ui.lexQuery='e'; w.APP.render(); await wait(300);
+  chk('cache.not-on-item', it._n===undefined, String(it._n));
+  w.APP.ui.lexQuery='';
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

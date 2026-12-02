@@ -2,7 +2,7 @@
 window.APP = window.APP || {};
 (function () {
   var U = APP.util;
-  APP.version = '1.5.6';
+  APP.version = '1.5.7';
   var appEl = null;
   var lastHash = null;
 
@@ -29,6 +29,7 @@ window.APP = window.APP || {};
         function fail(err) {
           if (done) return;
           done = true; clearTimeout(timer); delete pending.__ext;
+          if (el.parentNode) el.parentNode.removeChild(el);   /* 失败/超时的标签别留在 head 里 */
           APP.loader.extFailed = true;
           reject(err);
         }
@@ -59,6 +60,7 @@ window.APP = window.APP || {};
         function fail(err) {
           if (done) return;
           done = true; clearTimeout(timer); delete pending.__detail;
+          if (el.parentNode) el.parentNode.removeChild(el);
           APP.loader.detailFailed = true;
           reject(err);
         }
@@ -87,6 +89,7 @@ window.APP = window.APP || {};
         function fail(err) {
           if (done) return;
           done = true; clearTimeout(timer); delete pending.__tenses;
+          if (el.parentNode) el.parentNode.removeChild(el);
           APP.loader.tensesFailed = true;
           reject(err);
         }
@@ -115,6 +118,7 @@ window.APP = window.APP || {};
         function fail(err) {
           if (done) return;
           done = true; clearTimeout(timer); delete pending.__forms;
+          if (el.parentNode) el.parentNode.removeChild(el);
           APP.loader.formsFailed = true;
           reject(err);
         }
@@ -143,6 +147,7 @@ window.APP = window.APP || {};
           function fail(msg) {
             if (done) return;
             done = true; clearTimeout(timer); delete pending[lv];
+            if (el.parentNode) el.parentNode.removeChild(el);
             reject(new Error('载入失败 ' + lv + '：' + msg));
           }
           el.src = 'data/lexicon-' + lv.toLowerCase() + '.js?v=' + (APP.version || '1');
@@ -522,12 +527,13 @@ window.APP = window.APP || {};
       APP.loader.loadDetail().then(function () { APP.render(); }).catch(function () { APP.render(); });
     },
 
-    /* 扩展词表载入失败后的重试 */
+    /* 扩展词表载入失败后的重试。数据其实已到位时 loadExt 会直接 resolve，
+       这时还得重建一次 catalog（否则「数据在、catalog 空」的态点按钮没反应） */
     reloadExt: function () {
       APP.loader.extFailed = false;
       delete pending.__ext;
       APP.render();
-      APP.loader.loadExt().then(function () { APP.render(); }).catch(function () { APP.render(); });
+      APP.loader.loadExt().then(function () { rebuildCatalog(); APP.render(); }).catch(function () { APP.render(); });
     },
     lexSearch: function (el) {
       APP.ui.lexQuery = el.value;
@@ -1209,8 +1215,8 @@ window.APP = window.APP || {};
 
   /* 词条插入/改序后，旧记录不能静默指到别的词上 */
   function levelOfCardId(id) {
-    if (/^lx:EXT:/.test(id)) return 'EXT';
     id = String(id || '');
+    if (/^lx:EXT:/.test(id)) return 'EXT';         /* 扩展词也是独立一级（先归一化成字符串再判） */
     var m = /^lx:([A-Z]\d):/.exec(id);
     if (m) return m[1];
     return id.indexOf('lx:') === 0 ? '?' : null;   /* 认不出级别也别删 */

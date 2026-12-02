@@ -1,0 +1,58 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/games" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(600);
+  /* 难度条存在且默认 ALL */
+  var chips=d.querySelectorAll('[data-act=setLevel]');
+  chk('level.chips', chips.length===6, chips.length);
+  chk('level.default-all', w.APP.ui.level==='ALL', w.APP.ui.level);
+  chk('hub.cards', d.querySelectorAll('.game-card').length===12, d.querySelectorAll('.game-card').length);
+
+  /* 选 B1 → 持久化 + 池子生效 */
+  d.querySelector('[data-act=setLevel][data-v="B1"]').click();
+  await wait(300);
+  chk('level.ui-set', w.APP.ui.level==='B1', w.APP.ui.level);
+  chk('level.persisted', JSON.parse(w.localStorage.getItem('frlearn.v2')).settings.level==='B1');
+  w.location.hash='#/games/match'; await wait(300);
+  d.querySelector('[data-act=startMatch]').click(); await wait(400);
+  var cards=w.APP.session.match.cards;
+  var bad=cards.filter(function(c){
+    var it=w.APP.catalog.byId[c.id]; return it && it.lv!=='B1';
+  }).length;
+  chk('level.match-pool', bad===0, bad);
+
+  /* 变位冲刺游戏 */
+  w.location.hash='#/games/conj'; await wait(400);
+  var b=d.querySelector('[data-act=startGConj]'); chk('gconj.setup', !!b);
+  b.click();
+  for(var k=0;k<40;k++){ await wait(250); if(w.APP.session.gconj) break; }
+  var g=w.APP.session.gconj;
+  chk('gconj.forms-lazy', !!w.FR.VERB_FORMS, Object.keys(w.FR.VERB_FORMS||{}).length);
+  chk('gconj.items', g && g.items.length===60, g && g.items.length);
+  chk('gconj.opts-unique', g.items.every(function(i){return new Set(i.opts).size===4;}));
+  chk('gconj.answer-in-opts', g.items.every(function(i){return i.opts.indexOf(i.answer)>=0;}));
+  var firstBtn = d.querySelector('[data-act=gconjPick]');
+  var correctIdx = firstBtn.dataset.c;
+  var correctBtn = d.querySelector('[data-act=gconjPick][data-i="' + correctIdx + '"]');
+  correctBtn.click(); await wait(250);
+  chk('gconj.score-on-correct', g.score>=10 && g.hits===1, g.score);
+  var before=g.left;
+  var wrong=Array.prototype.slice.call(d.querySelectorAll('[data-act=gconjPick]')).filter(function(el,i){return i!==Number(d.querySelector('[data-act=gconjPick]').dataset.c);})[0];
+  wrong.click(); await wait(200);
+  chk('gconj.penalty', g.left<=before, before+'->'+g.left);
+  chk('gconj.timerbar', !!d.getElementById('gameTimerBar'));
+
+  /* 复习按难度过滤 */
+  w.location.hash='#/review'; await wait(400);
+  d.querySelector('[data-act=startReview]').click(); await wait(400);
+  var rv=w.APP.session.review;
+  var outside=rv.queue.filter(function(id){ var it=w.APP.catalog.byId[id]; return it && it.lv!=='B1'; }).length;
+  chk('review.level-filter', outside===0, outside);
+  document.title=log.join(' | ');
+};
+</script></body></html>

@@ -142,7 +142,9 @@ def main():
     if os.path.exists(ext_path):
         text = open(ext_path, encoding='utf-8').read()
         for m in re.finditer(r'\{w:("(?:[^"\\]|\\.)*"),p:("(?:[^"\\]|\\.)*"),cn:', text):
-            w = json.loads(m.group(1)); pos = json.loads(m.group(2)); key = w.lower()
+            w = json.loads(m.group(1))
+            pos = json.loads(m.group(2)).split('/')[0]   # 扩展词同形多词性会写成「adj./n.」，取主词性
+            key = w.lower()
             rows = lookup(by_ortho, key)
             b, f, syl = nums(pick(rows, pos)) if rows else (0, 0, 0)
             ff = clean_forms(forms.get(key, []), pos)

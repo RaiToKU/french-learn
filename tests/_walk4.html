@@ -1,0 +1,56 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/home" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(300);
+  await w.APP.loader.load(['A1']); await w.APP.loader.loadForms();
+
+  /* 1 复习：翻卡 → 评分 → 下一张 */
+  w.location.hash='#/lib/lexicon'; await wait(300);
+  for (var i=0;i<4;i++){ var add=d.querySelectorAll('[data-act=lexAdd]')[i]; if(add) add.click(); }
+  w.location.hash='#/review'; await wait(300);
+  d.querySelector('[data-act=startReview]').click(); await wait(400);
+  var s=w.APP.session.review;
+  chk('review.started', !!s && s.queue.length>0, s && s.queue.length);
+  var reviewId = s.queue[s.i];
+  d.querySelector('[data-act=flip]').click(); await wait(200);
+  chk('review.flipped', w.APP.session.review.flipped===true);
+  d.querySelector('[data-act=grade][data-g=good]').click(); await wait(300);
+  var card = w.APP.store.data.cards[reviewId];
+  chk('review.graded', !!card && card.box>=1, card && card.box);
+  chk('review.xp', w.APP.store.data.xp>0, w.APP.store.data.xp);
+  chk('review.totals', w.APP.store.data.totals.reviews>0 && w.APP.store.data.totals.correct>0, JSON.stringify(w.APP.store.data.totals));
+
+  /* 2 任务 / 徽章 / 等级 */
+  var q = w.APP.store.quests();
+  chk('quests.progress', q.some(function(x){return x.progress>0;}), q.map(function(x){return x.progress+'/'+x.goal;}).join(','));
+  var lv = w.APP.store.stats().level;
+  chk('level.structure', !!lv && typeof lv.index==='number' && typeof lv.pct==='number', JSON.stringify({i:lv.index,t:lv.title,p:lv.pct}));
+
+  /* 3 收藏（持久化在 _walk4b 里另起一页验证） */
+  w.location.hash='#/lib/lexicon'; await wait(300);
+  var firstWord = w.APP.catalog.lexicon[0];
+  d.querySelector('[data-act=lexStar][data-id="'+firstWord.id+'"]').click(); await wait(200);
+  chk('star.set', w.APP.store.isStar(firstWord.id));
+  chk('star.saved', !!JSON.parse(w.localStorage.getItem('frlearn.v2')||'{}').stars);
+
+  /* 4 导出 → 清空 → 导入 回环 */
+  w.confirm = function(){ return true; };
+  var payload = w.APP.store.exportPayload();
+  var cardsBefore = Object.keys(payload.data.cards).length;
+  w.APP.actions.resetAll(); await wait(300);
+  chk('reset.cleared', Object.keys(w.APP.store.data.cards).length===0);
+  w.APP.applyImport(JSON.stringify(payload)); await wait(400);
+  chk('import.restored', Object.keys(w.APP.store.data.cards).length===cardsBefore, cardsBefore + '→' + Object.keys(w.APP.store.data.cards).length);
+
+  /* 5 备份恢复路径存在 */
+  chk('backup.exists', !!w.localStorage.getItem('frlearn.backup.v2') || typeof w.APP.actions.restoreBackup==='function');
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

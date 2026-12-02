@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/games" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){ try {
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(300);
+  chk('meta.total', w.FR.LEXICON_META.total===6998, w.FR.LEXICON_META.total);
+  chk('meta.levels', JSON.stringify(w.FR.LEXICON_META.levels)==='{"A1":820,"A2":1387,"B1":2228,"B2":2109,"C1":454}', JSON.stringify(w.FR.LEXICON_META.levels));
+  chk('chips.count', d.querySelectorAll('[data-act=setLevel]').length===6, d.querySelectorAll('[data-act=setLevel]').length);
+  chk('c1.chip.loading', d.querySelector('[data-act=setLevel][data-v="C1"]').classList.contains('loading'));
+
+  /* 等语料 + C1 全部载入 */
+  var ok=false;
+  for(var i=0;i<50;i++){ await wait(300); if(w.APP.counts.lexicon===6998){ok=true;break;} }
+  chk('all.loaded', ok, w.APP.counts.lexicon);
+  chk('c1.lit', !d.querySelector('[data-act=setLevel][data-v="C1"]').classList.contains('loading'));
+
+  /* 选 C1 生效且过滤正确 */
+  d.querySelector('[data-act=setLevel][data-v="C1"]').click(); await wait(250);
+  chk('c1.selected', w.APP.ui.level==='C1', w.APP.ui.level);
+  w.location.hash='#/lib/lexicon'; await wait(300);
+  var first=w.APP.catalog.lexicon.filter(function(x){return x.lv==='C1';})[0];
+  chk('c1.data', !!first && first.lv==='C1', first && first.w);
+
+  /* 变位池：进变位速练时懒加载 1,384 个动词 */
+  w.location.hash='#/train/conj'; await wait(300);
+  d.querySelector('[data-act=startConj]').click();
+  var loaded=false;
+  for(var j=0;j<40;j++){ await wait(250); if(w.FR.VERB_FORMS){loaded=true;break;} }
+  chk('forms.loaded', loaded, Object.keys(w.FR.VERB_FORMS||{}).length);
+  var pool=w.APP.part.conjPool();
+  chk('forms.pool', pool.length>=1300, pool.length);
+  var s=w.APP.session.conj;
+  chk('conj.session', !!s && s.items.length>0, s && s.items.length);
+  chk('conj.from-pool', !!s && s.items.every(function(it){
+     return it.opts.length===4 && it.opts.indexOf(it.answer)>=0 && it.tenseLabel==='现在时';
+  }));
+  var vf = w.APP.part.verbForms();
+  chk('conj.forms-valid', !!s && s.items.every(function(it){
+     var e = vf[it.inf]; return !!e && e.pres.indexOf(it.answer)>=0;
+  }));
+  document.title=log.join(' | ');
+ } catch(e){ log.push('ERR:' + e.message); document.title=log.join(' | '); }
+};
+</script></body></html>

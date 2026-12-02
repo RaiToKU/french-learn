@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/games" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(80);
+  var a2=d.querySelector('[data-act=setLevel][data-v="A2"]');
+  var b1=d.querySelector('[data-act=setLevel][data-v="B1"]');
+  chk('race.a2-loading', !!a2 && a2.classList.contains('loading'));
+  chk('race.b1-loading', !!b1 && b1.classList.contains('loading'));
+  a2.click(); b1.click();
+  await wait(3000);
+  chk('race.last-wins', w.APP.ui.level==='B1', w.APP.ui.level);
+  chk('race.loaded-both', w.APP.loader.loaded('A2') && w.APP.loader.loaded('B1'));
+  document.title=log.join(' | ');
+};
+</script></body></html>

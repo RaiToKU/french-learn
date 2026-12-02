@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/home" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[], errors=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow;
+  w.onerror=function(m){errors.push(String(m));};
+  await wait(300);
+  var routes=['#/home','#/lib/lexicon','#/lib/frames','#/lib/grammar','#/lib/verbs','#/lib/reading',
+              '#/scenes','#/games','#/games/match','#/games/sprint','#/games/audio','#/games/conj',
+              '#/train','#/train/build','#/train/listen','#/train/quiz','#/train/close','#/train/conj',
+              '#/train/spell','#/train/judge','#/train/mix','#/review','#/me'];
+  for (var i=0;i<routes.length;i++){
+    w.location.hash=routes[i];
+    await wait(120);
+    var d=f.contentDocument, app=d.getElementById('app');
+    var txt=(app?app.textContent:'').replace(/\s+/g,' ').trim();
+    chk('route'+routes[i], txt.length>40 && !/^$/.test(txt), txt.slice(0,26));
+  }
+  chk('no-js-errors', errors.length===0, errors.slice(0,2).join(' | '));
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

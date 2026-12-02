@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<script>
+var log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+function frame(hash){ return new Promise(function(res){ var f=document.createElement('iframe'); f.style.cssText='width:520px;height:900px;border:0'; f.src='../index.html'+hash; f.onload=function(){ res(f); }; document.body.appendChild(f); }); }
+(async function(){
+try{
+  /* 第一个页面：写状态（收藏 + 加复习 + 回答问题） */
+  var f1=await frame('#/lib/lexicon'); var w1=f1.contentWindow, d1=f1.contentDocument;
+  await wait(500); await w1.APP.loader.load(['A1']);
+  var word=w1.APP.catalog.lexicon[0];
+  d1.querySelector('[data-act=lexStar][data-id="'+word.id+'"]').click();
+  d1.querySelector('[data-act=lexAdd][data-id="'+word.id+'"]').click();
+  await wait(300);
+  chk('write.star', w1.APP.store.isStar(word.id));
+  chk('write.card', !!w1.APP.store.data.cards[word.id]);
+  var xp=w1.APP.store.data.xp;
+  f1.remove();                       /* 关掉页面，模拟重新打开 App */
+
+  /* 第二个页面：同一浏览器配置，读回来 */
+  var f2=await frame('#/home'); var w2=f2.contentWindow;
+  await wait(800);
+  chk('persist.star', w2.APP.store.isStar(word.id));
+  chk('persist.card', !!w2.APP.store.data.cards[word.id]);
+  chk('persist.xp', w2.APP.store.data.xp===xp, xp+'→'+w2.APP.store.data.xp);
+  chk('persist.summary', w2.APP.store.stats().stars>=1 && w2.APP.store.stats().total>=1);
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+})();
+</script></body></html>

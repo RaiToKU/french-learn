@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/me" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f = document.getElementById('f');
+f.onload = function(){
+  setTimeout(function(){
+    var w = f.contentWindow, d = f.contentDocument, out = [];
+    try {
+      w.APP.actions.copyData();
+      out.push('copy-no-throw:ok');
+    } catch (e) { out.push('copy-no-throw:FAIL ' + e.message); }
+    try {
+      w.confirm = function(){ return false; }; w.APP.actions.restoreBackup();
+      out.push('restore-no-throw:ok');
+    } catch (e) { out.push('restore-no-throw:FAIL ' + e.message); }
+    setTimeout(function(){
+      out.push('toast:' + (d.querySelector('.toast.show') ? 'ok' : 'none'));
+      out.push('storage:' + (w.APP.store.storageOK ? 'ok' : 'FAIL'));
+      document.title = out.join(' | ');
+    }, 400);
+  }, 900);
+};
+</script></body></html>

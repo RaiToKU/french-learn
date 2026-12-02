@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/train/conj" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(400);
+
+  /* P0-1：变位数据载入失败时不能递归，要回落到内置 22 词 */
+  w.APP.loader.formsFailed = true;
+  w.APP.loader.tensesFailed = true;
+  w.APP.loader.loadForms = function(){ return Promise.reject(new Error('模拟 404')); };
+  w.APP.loader.loadTenses = function(){ return Promise.reject(new Error('模拟 404')); };
+  w.APP.ui.conjTenses = ['pres', 'fut'];
+  w.APP.actions.startConj();
+  await wait(1200);
+  var s = w.APP.session.conj;
+  chk('fail.no-recursion', w.APP.loader.formsFailed === true && w.APP.loader.tensesFailed === true,
+    'formsFailed=' + w.APP.loader.formsFailed + ' tensesFailed=' + w.APP.loader.tensesFailed);
+  chk('fail.fallback-session', !!s && s.items.length>0, s && s.items.length);
+  chk('fail.fallback-pool', !!s && s.items.every(function(it){ return it.opts.length>=3 && it.opts.indexOf(it.answer)>=0; }));
+
+  /* 冲刺同样不递归 */
+  w.APP.session.gconj = null;
+  w.APP.actions.startGConj();
+  await wait(1200);
+  chk('fail.gconj-session', !!w.APP.session.gconj && w.APP.session.gconj.items.length>0, w.APP.session.gconj && w.APP.session.gconj.items.length);
+
+  /* 综合挑战同样不递归 */
+  w.APP.session.mix = null;
+  w.APP.actions.startMix();
+  await wait(1500);
+  chk('fail.mix-session', !!w.APP.session.mix && w.APP.session.mix.items.length>0, w.APP.session.mix && w.APP.session.mix.items.length);
+
+  /* 搜索：纯符号/全角标点视为无关键词；混排能命中 */
+  w.location.hash = '#/lib/lexicon'; await wait(400);
+  function search(q){ var inp=d.querySelector('[data-input=lexSearch]'); inp.value=q; w.APP.actions.lexSearch(inp); return w.APP.part.lexFiltered(); }
+  var ALL = (w.FR.LEXICON_META && w.FR.LEXICON_META.totalAll) || 0;
+  chk('search.symbol-noop', search('-').length === ALL, search('-').length + '/' + ALL);
+  chk('search.fullwidth-noop', search('，。').length === ALL, search('，。').length + '/' + ALL);
+  chk('search.mixed-cjk-latin', search('aller 去').length >= 1 && search('aller 去').every(function(x){ return x.w.toLowerCase().indexOf('aller')>=0; }), search('aller 去').length);
+  chk('search.latin-still', search('etre').some(function(x){ return x.w==='être'; }));
+
+  /* 重选时式入口 */
+  w.location.hash = '#/train/conj'; await wait(300);
+  chk('reset.action', typeof w.APP.actions.resetConj === 'function');
+} catch(e){ log.push('ERR:' + e.message); }
+document.title = log.join(' | ');
+};
+</script></body></html>

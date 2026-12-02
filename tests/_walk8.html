@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/lib/lexicon" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(400);
+  for(var i=0;i<40;i++){ await wait(250); if((w.APP.catalog.ext||[]).length) break; }
+  /* 找一个扩展词并加到复习 */
+  var ext = w.APP.catalog.ext[0];
+  var inp=d.querySelector('[data-input=lexSearch]'); inp.value=ext.w; w.APP.actions.lexSearch(inp); await wait(300);
+  var addBtn=d.querySelector('[data-act=lexAdd][data-id="'+ext.id+'"]');
+  chk('ext.in-search', !!addBtn, ext.w);
+  if (addBtn){ addBtn.click(); await wait(300); }
+  chk('ext.card-created', !!w.APP.store.data.cards[ext.id]);
+  w.location.hash='#/review'; await wait(400);
+  var start=d.querySelector('[data-act=startReview]');
+  if (start){ start.click(); await wait(500); }
+  var s=w.APP.session.review;
+  chk('ext.review-session', !!s, s && s.queue.length);
+  var front=d.body.textContent.slice(0, 80).replace(/\s+/g,' ');
+  chk('ext.review-renders', !/undefined/.test(d.body.textContent), front);
+  d.querySelector('[data-act=flip]').click(); await wait(300);
+  chk('ext.review-back', !/undefined/.test(d.body.textContent));
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

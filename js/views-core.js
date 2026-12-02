@@ -5,9 +5,11 @@ window.APP = window.APP || {};
   var P = APP.part = APP.part || {};
 
   /* ---------- 通用片段 ---------- */
+  /* 级别显示名：EXT 在界面上统一叫「扩展」（chip / tag / 复习卡三处共用，别再各写一份） */
+  P.levelLabel = function (lv) { return lv === 'EXT' ? '扩展' : (lv || ''); };
+
   P.tag = function (txt, cls) {
-    var label = txt === 'EXT' ? '扩展' : txt;
-    return '<span class="tag ' + (cls || '') + '">' + U.esc(label) + '</span>';
+    return '<span class="tag ' + (cls || '') + '">' + U.esc(P.levelLabel(txt)) + '</span>';
   };
 
   P.say = function (text, label, cls) {
@@ -307,6 +309,13 @@ window.APP = window.APP || {};
   var IMPV_PRON = ['toi', 'nous', 'vous'];
   var IMPV_PERSONS = [1, 3, 4];        /* tu / nous / vous 在六人称表里的下标 */
   var IMPERSONAL = ['falloir', 'pleuvoir', 'neiger', 'grêler', 'bruiner', 'tonner'];
+  /* 无人称动词没有命令式：il faut / il pleut / il s'agit。判据要先剥补语（s'agir de 剥成
+     s'agir）再比，否则带补语的写法会漏过去、冒出 agis-toi 这种不存在的命令式 */
+  function impersonal(word) {
+    var w = bareWord(String(word || '').toLowerCase().replace(/’/g, "'"));
+    if (/^s['’]agir/.test(w)) return true;                       /* s'agir / s'agir de / s'agir que… */
+    return IMPERSONAL.indexOf(w.replace(REFLEX_RE, '')) >= 0;     /* falloir / pleuvoir …（原形不带自反） */
+  }
   function impvForm(form, pron, dropS) {
     return variants(form).map(function (v) {
       var b = bareForm(v);
@@ -318,8 +327,7 @@ window.APP = window.APP || {};
     var got = P.verbHit(word);
     if (!got) return null;
     /* 无人称动词没有命令式：il faut / il pleut / il s'agit */
-    if (IMPERSONAL.indexOf(got.inf) >= 0 ||
-        /^s['’]agir$/.test(String(word || '').toLowerCase().replace(/’/g, "'"))) return null;
+    if (impersonal(word) || IMPERSONAL.indexOf(got.inf) >= 0) return null;
     var f = got.hit.impv;
     if (!f || f.length !== 3 || f.some(function (x) { return !x; })) return null;
     return {
@@ -329,7 +337,7 @@ window.APP = window.APP || {};
     };
   };
 
-  /* ---------- 首页 ---------- */  /* ---------- 首页 ---------- */
+  /* ---------- 首页 ---------- */
   P.questRow = function (q) {
     var pct = Math.round(q.progress / q.goal * 100);
     return '<div class="quest ' + (q.done ? 'done' : '') + '">' +
@@ -484,11 +492,19 @@ window.APP = window.APP || {};
     return ext.length ? core.concat(ext) : core;
   }
 
+  /* 词形归一化缓存：键用卡片 id（内容指纹，语料增删不变）。挂在词条对象上的话，切级别 /
+     载入扩展词表都会重建 catalog，缓存跟着全丢、近万条每轮重算一遍 —— 那等于没缓存 */
+  var NORM_CACHE = {};
+  function normOf(it) {
+    var v = NORM_CACHE[it.id];
+    if (v === undefined) { v = U.norm(it.w); NORM_CACHE[it.id] = v; }
+    return v;
+  }
+
   function filteredLex() {
     var ui = APP.ui;
     var q = ui.lexQuery.trim().toLowerCase();
     return lexAll().filter(function (it) {
-      if (it._n === undefined) it._n = U.norm(it.w);   /* 词形归一化只算一次 */
       if (ui.lexLevel !== 'ALL' && it.lv !== ui.lexLevel) return false;
       if (ui.lexTheme !== 'ALL' && it.th !== ui.lexTheme) return false;
       if (q) {
@@ -499,11 +515,11 @@ window.APP = window.APP || {};
           var cjkPart = q.replace(/[^\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g, '');
           var latinPart = U.norm(q.replace(/[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/g, ''));
           if (cjkPart && String(it.cn || '').toLowerCase().indexOf(cjkPart) < 0) return false;
-          if (latinPart && it._n.indexOf(latinPart) < 0) return false;
+          if (latinPart && normOf(it).indexOf(latinPart) < 0) return false;
         } else {
           var nq = U.norm(q);
           if (!nq) return true;                 /* 纯符号/空白：视为没有关键词 */
-          if (it._n.indexOf(nq) < 0) return false;
+          if (normOf(it).indexOf(nq) < 0) return false;
         }
       }
       return true;
@@ -655,7 +671,7 @@ window.APP = window.APP || {};
     var themeOpts = ['ALL'].concat(themes());
     var meta = FR.LEXICON_META || {levels: {}, total: APP.counts.lexiconTotal, curated: 0};
     var coreN = meta.total || APP.counts.lexiconTotal;
-    /* 扩展条数以 meta 为准，避免首屏显示 0 再跳到 2639 */
+    /* 扩展条数以 meta 为准，避免首屏显示 0 再跳到真实条数 */
     var extN = meta.ext || (APP.catalog.ext || []).length;
     var extReady = APP.loader.extLoaded();
     var counts = {ALL: coreN + extN};

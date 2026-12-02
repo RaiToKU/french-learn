@@ -1,0 +1,60 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/games" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+function reload(){ return new Promise(function(res){ f.onload=function(){ setTimeout(res,200); }; f.contentWindow.location.reload(); }); }
+f.onload=async function(){
+try {
+  var w=f.contentWindow, d=f.contentDocument;
+  for(var i=0;i<50;i++){ await wait(300); if(w.APP.counts.lexicon===6998) break; }
+
+  /* 1) C1 卡片与收藏在「C1 未载入」的重启后不能被误删 */
+  var c1 = w.APP.catalog.lexicon.filter(function(x){return x.lv==='C1';})[0];
+  var c1id = c1.id;
+  var raw = w.APP.store.data;
+  raw.cards[c1id] = {box:1, due:Date.now()+86400000, sig:String(c1.front||'').slice(0,24), added:Date.now()};
+  raw.stars[c1id] = 1;
+  w.APP.store.persist();
+  await wait(200);
+  await reload();
+  var w2=f.contentWindow;
+  await wait(150);
+  var r2 = w2.APP.store.data;
+  chk('boot.c1-not-loaded', !w2.APP.loader.loaded('C1'), Object.keys(w2.FR.LEXICON).join(','));
+  chk('boot.c1-card-kept', !!r2.cards[c1id], Object.keys(r2.cards).length);
+  chk('boot.c1-star-kept', !!r2.stars[c1id]);
+  for(var j=0;j<40;j++){ await wait(300); if(w2.APP.loader.loaded('C1')) break; }
+  var r3 = w2.APP.store.data;
+  chk('after-load.c1-card', !!r3.cards[c1id]);
+  chk('after-load.catalog', w2.APP.counts.lexicon===6998, w2.APP.counts.lexicon);
+
+  /* 2) 快速连点两个未载入级别：以最后一次为准 */
+  var d2 = w2.document;
+  var a2 = d2.querySelector('[data-act=setLevel][data-v="A2"]');
+  var b1 = d2.querySelector('[data-act=setLevel][data-v="B1"]');
+  var need=[a2,b1].filter(function(x){return x && x.classList.contains('loading');});
+  if (need.length === 2) {
+    a2.click(); b1.click();
+    await wait(2500);
+    chk('race.last-click-wins', w2.APP.ui.level==='B1', w2.APP.ui.level);
+  } else {
+    log.push('race.last-click-wins:skip(已预载)');
+  }
+
+  /* 3) 搜索触发全量载入，且不丢输入 */
+  var d3 = w2.document;
+  w2.location.hash='#/lib/lexicon'; await wait(400);
+  var inp = w2.document.querySelector('[data-input=lexSearch]');
+  chk('search.input', !!inp);
+  inp.value = 'bonjour';
+  w2.APP.actions.lexSearch(inp); await wait(600);
+  chk('search.query-kept', w2.APP.ui.lexQuery==='bonjour', w2.APP.ui.lexQuery);
+  chk('search.all-loaded', w2.APP.counts.lexicon===6998, w2.APP.counts.lexicon);
+  var txt = w2.document.body.textContent;
+  chk('search.has-result', /bonjour/i.test(txt));
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

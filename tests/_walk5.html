@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/home" style="border:0;height:900px"></iframe>
+<script>
+var W = Number((location.search.match(/w=(\d+)/)||[])[1] || 390);
+document.getElementById('f').style.width = W + 'px';
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(400);
+  await w.APP.loader.load(['A1']);
+  var routes=['#/home','#/lib/lexicon','#/lib/grammar','#/lib/verbs','#/lib/reading','#/scenes','#/games','#/train','#/review','#/me'];
+  for (var i=0;i<routes.length;i++){
+    w.location.hash=routes[i]; await wait(220);
+    var de=d.documentElement, over = de.scrollWidth - w.innerWidth;
+    var wide = [];
+    function scrollable(el){ var p=el.parentElement; while(p && p!==d.body){ var st=w.getComputedStyle(p); if(/auto|scroll/.test(st.overflowX)) return true; p=p.parentElement; } return false; }
+    Array.prototype.forEach.call(d.querySelectorAll('#app *'), function(el){
+      var r = el.getBoundingClientRect();
+      if (r.width > w.innerWidth + 2 && r.height > 0 && !scrollable(el)) wide.push(el.className || el.tagName);
+    });
+    chk('layout'+routes[i], over <= 1, 'overflow ' + over + (wide.length? ' | 超宽: ' + wide.slice(0,2).join(',') : ''));
+  }
+  /* 打开词条详情后的布局 */
+  w.location.hash='#/lib/lexicon'; await wait(250);
+  var it=w.APP.catalog.lexicon[0];
+  var c=d.querySelector('[data-act=lexToggle][data-id="'+it.id+'"]'); if(c) c.click(); await wait(400);
+  chk('layout.detail', d.documentElement.scrollWidth - w.innerWidth <= 1, d.documentElement.scrollWidth - w.innerWidth);
+  /* 点击目标尺寸 */
+  var coarse = w.matchMedia('(pointer: coarse)').matches;
+  chk('css.coarse-rule', Array.prototype.some.call(d.styleSheets, function(ss){
+    try { return Array.prototype.some.call(ss.cssRules, function(r){ return (r.cssText||'').indexOf('pointer: coarse')>=0; }); } catch(e){ return false; }
+  }));
+  var small=[];
+  Array.prototype.forEach.call(d.querySelectorAll('button, .chip, [data-act]'), function(el){
+    var r=el.getBoundingClientRect();
+    if (r.height>0 && r.height < 30) small.push((el.className||el.tagName)+':'+Math.round(r.height));
+  });
+  chk('tap.targets', !coarse || small.length===0, coarse ? small.slice(0,3).join(',') : 'headless 无触屏，跳过');
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

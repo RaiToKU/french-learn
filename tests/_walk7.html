@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/home" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(300); await w.APP.loader.load(['A1']);
+  /* 语法题：点「正确选项」应加计数 */
+  w.location.hash='#/lib/grammar'; await wait(400);
+  var before=w.APP.store.data.totals.grammarCorrect;
+  var opts=d.querySelectorAll('[data-act=quizPick]');
+  var right=null;
+  for (var i=0;i<opts.length;i++){ if (opts[i].dataset.i===opts[i].dataset.c){ right=opts[i]; break; } }
+  chk('quiz.right-option-found', !!right);
+  if (right){ right.click(); await wait(300);
+    chk('quiz.correct-count', w.APP.store.data.totals.grammarCorrect===before+1, before+'→'+w.APP.store.data.totals.grammarCorrect);
+    chk('quiz.guard-no-double', (function(){ right.click(); return w.APP.store.data.totals.grammarCorrect===before+1; })(), '重复点不多计');
+  }
+  /* 精读同一题点两次也只算一次 */
+  w.location.hash='#/lib/reading'; await wait(250);
+  w.location.hash=d.querySelector('a[href^="#/read/"]').getAttribute('href'); await wait(400);
+  var opts2=d.querySelectorAll('[data-act=quizPick]');
+  var right2=null;
+  for (var j=0;j<opts2.length;j++){ if (opts2[j].dataset.i===opts2[j].dataset.c){ right2=opts2[j]; break; } }
+  var b2=w.APP.store.data.totals.grammarCorrect;
+  if (right2){ right2.click(); await wait(200); right2.click(); await wait(200);
+    chk('read.correct-count-once', w.APP.store.data.totals.grammarCorrect===b2+1, b2+'→'+w.APP.store.data.totals.grammarCorrect); }
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

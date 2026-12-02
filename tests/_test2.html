@@ -1,0 +1,73 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0}iframe{width:520px;height:1000px;border:0}</style></head><body>
+<iframe id="f" src="../index.html#/home"></iframe>
+<script>
+var log = [];
+function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function chk(n, ok){ log.push(n + ':' + (ok ? 'ok' : 'FAIL')); document.title = log.join(' | '); }
+function correctOpt(scope){
+  var opts = scope.querySelectorAll('.opt');
+  for (var i = 0; i < opts.length; i++) if (opts[i].dataset.i === opts[i].dataset.c) return opts[i];
+  return null;
+}
+var f = document.getElementById('f');
+f.onload = async function(){
+  var d = f.contentDocument, w = f.contentWindow;
+  document.title = 'onload-fired';
+  try {
+    await wait(600);
+    document.title = 'after-600';
+
+    /* 1. 重复作答不能重复加分 */
+    document.title = 's1'; w.location.hash = '#/lib/grammar'; await wait(400);
+    var acc = d.querySelectorAll('.acc:not(.coverage)')[0];
+    acc.open = true;
+    var xp0 = w.APP.store.stats().xp;
+    correctOpt(acc).click(); await wait(200);
+    var xp1 = w.APP.store.stats().xp;
+    chk('quiz.first+2', xp1 === xp0 + 2);
+    d.querySelector('[data-act=gramLevel][data-v=A1]').click(); await wait(250);
+    d.querySelector('[data-act=gramLevel][data-v=ALL]').click(); await wait(250);
+    var acc2 = d.querySelectorAll('.acc:not(.coverage)')[0];
+    acc2.open = true;
+    var again = correctOpt(acc2);
+    if (again) again.click();
+    await wait(200);
+    chk('quiz.no-rescore', w.APP.store.stats().xp === xp1);
+
+    document.title = log.join(' | ') + ' | s2';
+    w.location.hash = '#/games/match'; await wait(300);
+    d.querySelector('[data-act=startMatch]').click(); await wait(400);
+    var left1 = w.APP.session.match.left;
+    w.location.hash = '#/home'; await wait(1300);
+    var frozen = w.APP.session.match.left;
+    w.location.hash = '#/games/match'; await wait(1600);
+    var left2 = w.APP.session.match.left;
+    chk('clock.restart', left2 < left1);
+    chk('clock.paused-away', frozen === left1);
+
+    document.title = log.join(' | ') + ' | s3';
+    var html = w.APP.part.finish({title:'t', score:120, total:8, hits:8, points:true, restart:'startSprint'});
+    chk('finish.points', html.indexOf('答对 8 题') > 0 && html.indexOf('/ 8<') < 0);
+
+    document.title = log.join(' | ') + ' | s4';
+    var res = w.APP.store.importJSON({cards: {'lx:A1:0': null, 'lx:A1:1': {box: 1, due: Date.now(), reps: 0, lapses: 0, last: 0}}});
+    w.location.hash = '#/me'; await wait(300);
+    chk('import.null-safe', res && res.ok === true && !!d.querySelector('.badge') && Object.keys(w.APP.store.data.cards).length === 1);
+
+    document.title = log.join(' | ') + ' | s5';
+    w.APP.store.data.cards['lx:A1:0'] = {box: 3, due: Date.now(), reps: 2, lapses: 0, last: 0, sig: 'WRONG'};
+    w.APP.store.persist();
+    f.onload = function(){
+      setTimeout(function(){
+        var w2 = f.contentWindow;
+        chk('cards.sig-drop', !w2.APP.store.data.cards['lx:A1:0'] && !!w2.APP.store.data.cards['lx:A1:1']);
+        document.title = log.join(' | ');
+      }, 700);
+    };
+    f.src = 'index.html#/home';
+  } catch (e) {
+    document.title = 'ERR ' + (e && e.message) + ' @ ' + log.join(',');
+  }
+};
+</script></body></html>

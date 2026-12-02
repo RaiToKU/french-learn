@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/games" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,extra){log.push(n+':'+(ok?'ok':'FAIL')+(extra?'('+extra+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(500);
+  chk('hub.cards', d.querySelectorAll('.game-card').length>=9, d.querySelectorAll('.game-card').length);
+
+  /* 填空 */
+  w.location.hash='#/train/close'; await wait(400);
+  var btn=d.querySelector('[data-act=startClose]'); chk('close.start', !!btn);
+  btn.click(); await wait(400);
+  var s=w.APP.session.close;
+  chk('close.items', s && s.items.length===10, s && s.items.length);
+  chk('close.blank', d.querySelectorAll('.blank').length===1);
+  var it=s.items[0];
+  var inp=d.getElementById('closeInput');
+  chk('close.input', !!inp);
+  inp.value=it.w.toUpperCase();  /* 大写也应判对 */
+  w.APP.actions.closeType(inp); w.APP.actions.closeCheck(); await wait(200);
+  chk('close.case-insensitive', it.ok===true && s.score===1);
+  var it2=s.items[1];
+  w.APP.actions.closeNext(); await wait(200);
+  var inp2=d.getElementById('closeInput');
+  inp2.value='zzzz'; w.APP.actions.closeType(inp2); w.APP.actions.closeCheck(); await wait(200);
+  chk('close.wrong-marked', it2.ok===false && s.score===1);
+  chk('close.verdict-shown', d.querySelectorAll('.verdict.show.no').length===1);
+
+  /* 变位 */
+  w.location.hash='#/train/conj'; await wait(400);
+  d.querySelector('[data-act=startConj]').click(); await wait(400);
+  var c=w.APP.session.conj;
+  chk('conj.items', c && c.items.length===10);
+  chk('conj.opts4-unique', c.items.every(function(i){return i.opts.length===4 && new Set(i.opts).size===4;}));
+  chk('conj.answer-in-opts', c.items.every(function(i){return i.opts.indexOf(i.answer)>=0;}));
+  /* 22 个手检动词用固定夹具核对人称；其余 1,351 个动词的形式由 _test17/_test18 对数据文件核对 */
+  chk('conj.forms-real', c.items.every(function(i){
+     var v=FR0(i.inf);
+     if (v && v[i.tense]) return v[i.tense].indexOf(i.answer)>=0 && (v[i.tense][i.pi]===i.answer || v[i.tense].indexOf(i.answer)>=0);
+     return !!i.answer && i.answer.length>1; }));
+  var ci=c.items[0], idx=ci.opts.indexOf(ci.answer);
+  d.querySelectorAll('[data-act=conjPick]')[idx].click(); await wait(200);
+  chk('conj.correct-scored', ci.picked===idx && c.score===1);
+
+  /* 拼写 */
+  w.location.hash='#/train/spell'; await wait(400);
+  d.querySelector('[data-act=startSpell]').click(); await wait(400);
+  var sp=w.APP.session.spell;
+  chk('spell.items', sp && sp.items.length>=10);
+  var si=sp.items[0], sinp=d.getElementById('spellInput');
+  sinp.value=si.w; w.APP.actions.spellType(sinp); w.APP.actions.spellCheck(); await wait(200);
+  chk('spell.exact-ok', si.ok===true && sp.score===1);
+  document.title=log.join(' | ');
+};
+function FR0(inf){
+  var f=document.getElementById('f').contentWindow;
+  return f.FR.VERBS.filter(function(v){return v.inf===inf;})[0];
+}
+</script></body></html>

@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/train/conj" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(400);
+  await w.APP.loader.load(['A1']);
+  /* 开一局 → 会话中能改时式 */
+  w.APP.actions.startConj();
+  for(var i=0;i<40;i++){ await wait(250); if(w.APP.session.conj) break; }
+  chk('session.started', !!w.APP.session.conj);
+  var btn = d.querySelector('[data-act=resetConj]');
+  chk('session.reset-btn', !!btn);
+  btn.click(); await wait(400);
+  chk('session.reset', w.APP.session.conj === null);
+  chk('session.chips-back', d.querySelectorAll('[data-act=conjTense]').length === 7);
+  /* 改选择后能开新局 */
+  d.querySelector('[data-act=conjTense][data-v=imp]').click(); await wait(300);
+  d.querySelector('[data-act=startConj]').click();
+  for(var j=0;j<40;j++){ await wait(250); if(w.APP.session.conj) break; }
+  var s = w.APP.session.conj;
+  chk('session.new-tenses', !!s && s.items.every(function(it){ return ['现在时','未完成过去时'].indexOf(it.tenseLabel)>=0; }));
+  /* 详情三态：无变位动词给说明而不是空白 */
+  w.location.hash='#/lib/lexicon'; await wait(400);
+  var verb = w.APP.catalog.lexicon.filter(function(x){ return x.w==='falloir'; })[0];
+  if (verb) {
+    var inp=d.querySelector('[data-input=lexSearch]'); inp.value='falloir'; w.APP.actions.lexSearch(inp); await wait(300);
+    var card=d.querySelector('[data-act=lexToggle][data-id="'+verb.id+'"]');
+    if (card) card.click(); await wait(300);
+    var box=d.querySelector('.conj-box');
+    chk('detail.no-data-note', !!box && /没有变位数据|载入/.test(box.textContent), box && box.textContent.slice(0,24));
+  } else { log.push('detail.no-data-note:skip'); }
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

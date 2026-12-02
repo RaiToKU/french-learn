@@ -226,7 +226,8 @@ window.APP = window.APP || {};
         c.box = Math.min(6, c.box + 2);
         c.due = now + I[c.box] * DAY;
       }
-      if (g !== 'again') { c.reps = (c.reps || 0) + 1; s.totals.correct++; }   /* 记得/模糊算答对，忘记算答错 */
+      /* 记得/模糊算答对，忘记算答错；累计数与今日「答对」任务都要涨（此前只涨累计数） */
+      if (g !== 'again') { c.reps = (c.reps || 0) + 1; s.totals.correct++; today().c++; }
       c.last = now;
       today().r++;
       s.totals.reviews++;
@@ -247,6 +248,16 @@ window.APP = window.APP || {};
     },
 
     dueCount: function () { return store.dueList().length; },
+
+    /* 扩展词表没载入时被暂缓的到期卡数：复习页要显式提示，别让这些卡静默消失 */
+    extHeld: function () {
+      if (window.FR && FR.LEXICON && FR.LEXICON.EXT) return 0;
+      var now = Date.now(), n = 0;
+      Object.keys(s.cards).forEach(function (id) {
+        if (id.indexOf('lx:EXT:') === 0 && s.cards[id].due <= now) n++;
+      });
+      return n;
+    },
 
     isLearned: function (id) { return !!s.cards[id] && s.cards[id].box >= 3; },
 

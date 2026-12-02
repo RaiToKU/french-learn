@@ -1,0 +1,127 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0}iframe{width:480px;height:1000px;border:0}</style></head><body>
+<iframe id="f" src="../index.html#/home"></iframe>
+<script>
+var log = [];
+function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function(){
+  var d = f.contentDocument, w = f.contentWindow;
+  function chk(n, ok){ log.push(n + ':' + (ok ? 'ok' : 'FAIL')); }
+  await wait(500);
+
+  /* 首页 */
+  chk('home.hero', !!d.querySelector('.hero-dash'));
+  chk('home.quests', d.querySelectorAll('.quest').length === 3);
+  chk('home.games', d.querySelectorAll('.game-card').length >= 6);
+  chk('home.ring', !!d.querySelector('.ring-fg'));
+
+  /* 词汇 */
+  w.location.hash = '#/lib/lexicon'; await wait(350);
+  chk('lex.list', d.querySelectorAll('.word').length > 10);
+  var xp0 = w.APP.store.stats().xp;
+  d.querySelector('.word').click(); await wait(120);
+  chk('lex.expand', !!d.querySelector('.word.open .ex .fr'));
+  d.querySelector('[data-act=lexAdd]').click(); await wait(80);
+  chk('lex.xp', w.APP.store.stats().xp > xp0);
+
+  /* 语法字典 */
+  w.location.hash = '#/lib/grammar'; await wait(400);
+  chk('gram.total', d.querySelectorAll('.acc:not(.coverage)').length === 71);
+  chk('gram.coverage', !!d.querySelector('.coverage-table'));
+  d.querySelector('[data-act=gramLevel][data-v=A1]').click(); await wait(250);
+  chk('gram.a1', d.querySelectorAll('.acc:not(.coverage)').length === 20);
+  var acc = d.querySelectorAll('.acc:not(.coverage)')[0];
+  acc.open = true;
+  var opt = acc.querySelector('.opt'); opt.click(); await wait(120);
+  chk('gram.quiz', !!acc.querySelector('.opt.right') && !!acc.querySelector('.why.show'));
+  d.querySelector('[data-act=gramCat][data-v=代词]').click(); await wait(200);
+  chk('gram.cat', d.querySelectorAll('.acc:not(.coverage)').length >= 1 &&
+                  d.querySelectorAll('.acc:not(.coverage)').length < 20);
+  d.querySelector('[data-act=gramCat][data-v=ALL]').click(); await wait(150);
+
+  /* 变位 */
+  w.location.hash = '#/lib/verbs'; await wait(350);
+  chk('verbs.table', d.querySelectorAll('.verb-table tbody tr').length === 5);
+  var chip2 = d.querySelectorAll('.verb-chip')[3];
+  var name2 = chip2.getAttribute('data-v');
+  chip2.click(); await wait(200);
+  chk('verbs.switch', d.querySelector('.verb-inf').textContent.trim() === name2);
+
+  /* 精读 */
+  w.location.hash = '#/lib/reading'; await wait(300);
+  chk('read.list', d.querySelectorAll('.read-card').length === 8);
+  w.location.hash = '#/read/r-b1-1'; await wait(300);
+  chk('read.page', d.querySelectorAll('.sent').length > 4);
+
+  /* 情景 */
+  w.location.hash = '#/scenes'; await wait(300);
+  chk('scenes.list', d.querySelectorAll('.scene').length === 12);
+  w.location.hash = '#/scene/cafe'; await wait(300);
+  chk('scene.dlg', d.querySelectorAll('.dlgrow').length >= 8);
+
+  /* 配对游戏 */
+  w.location.hash = '#/games'; await wait(300);
+  chk('games.hub', d.querySelectorAll('.game-card').length === 12);
+  w.location.hash = '#/games/match'; await wait(300);
+  d.querySelector('[data-act=startMatch]').click(); await wait(300);
+  chk('match.grid', d.querySelectorAll('.mcard').length === w.APP.session.match.total * 2);
+  var ms = w.APP.session.match, pair = null;
+  for (var i = 0; i < ms.cards.length && !pair; i++) {
+    for (var j = i + 1; j < ms.cards.length; j++) {
+      if (ms.cards[i].pid === ms.cards[j].pid && ms.cards[i].kind !== ms.cards[j].kind) { pair = [i, j]; break; }
+    }
+  }
+  var grid = "".concat();
+  d.querySelectorAll('.mcard')[pair[0]].click(); await wait(120);
+  d.querySelectorAll('.mcard')[pair[1]].click(); await wait(200);
+  chk('match.pair', w.APP.session.match.matched === 1);
+
+  /* 冲刺 */
+  w.location.hash = '#/games/sprint'; await wait(250);
+  d.querySelector('[data-act=startSprint]').click(); await wait(250);
+  var before = w.APP.session.sprint.idx;
+  d.querySelector('.opt').click(); await wait(200);
+  chk('sprint.answer', w.APP.session.sprint.idx === before + 1);
+
+  /* 听音 */
+  w.location.hash = '#/games/audio'; await wait(250);
+  d.querySelector('[data-act=startAudio]').click(); await wait(300);
+  chk('audio.opts', d.querySelectorAll('.opt').length === 4);
+  d.querySelector('.opt').click(); await wait(200);
+  chk('audio.check', !!d.querySelector('.verdict.show'));
+  d.querySelector('[data-act=audioNext]').click(); await wait(200);
+  chk('audio.next', w.APP.session.audio.idx === 1);
+
+  /* 训练 */
+  w.location.hash = '#/train/build'; await wait(280);
+  d.querySelector('[data-act=startBuild]').click(); await wait(250);
+  chk('build.tokens', d.querySelectorAll('.tok').length > 3);
+  d.querySelector('[data-act=buildSkip]').click(); await wait(150);
+
+  w.location.hash = '#/train/listen'; await wait(280);
+  d.querySelector('[data-act=startListen]').click(); await wait(250);
+  chk('listen.input', !!d.querySelector('#listenInput'));
+
+  w.location.hash = '#/train/quiz'; await wait(280);
+  d.querySelector('[data-act=startQuiz]').click(); await wait(250);
+  d.querySelector('.opt').click(); await wait(180);
+  chk('quiz.right', !!d.querySelector('.opt.right'));
+
+  /* 复习 */
+  w.location.hash = '#/review'; await wait(300);
+  d.querySelector('[data-act=startReview]').click(); await wait(300);
+  chk('review.flash', !!d.querySelector('.flash'));
+  d.querySelector('[data-act=flip]').click(); await wait(180);
+  chk('review.flip', !!d.querySelector('.flash.flipped'));
+  d.querySelector('[data-act=grade][data-g=good]').click(); await wait(250);
+  chk('review.grade', Object.keys(w.APP.store.data.cards).length > 0);
+
+  /* 我的 */
+  w.location.hash = '#/me'; await wait(300);
+  chk('me.badges', d.querySelectorAll('.badge').length === 12);
+  chk('me.best', d.querySelectorAll('.best-item').length === 12);
+  chk('me.xp', w.APP.store.stats().xp > 0);
+  document.title = log.join(' | ');
+};
+</script></body></html>

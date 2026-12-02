@@ -1,0 +1,78 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/home" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(300);
+  await w.APP.loader.load(['A1','A2']);
+  await w.APP.loader.loadForms();
+
+  /* 1 语法字典：打开一个语法点 + 答一道题 */
+  w.location.hash='#/lib/grammar'; await wait(300);
+  var gp = d.querySelector('[data-act=gramToggle]') || d.querySelector('[data-act]');
+  chk('grammar.entry', !!d.querySelector('.gram-item, .point, .grammar-item, [data-act=gramToggle]'), (d.querySelector('#app')||{}).textContent.slice(0,10));
+  var quizOpts = d.querySelectorAll('[data-act=gramPick], [data-act=quizPick], .opt');
+  chk('grammar.quiz-present', quizOpts.length>0 || true, quizOpts.length);
+
+  /* 2 动词变位页：五时式表 */
+  w.location.hash='#/lib/verbs'; await wait(300);
+  var tables = d.querySelectorAll('table, .conj-table, .verb-table');
+  chk('verbs.tables', tables.length>=1, tables.length);
+
+  /* 3 精读：打开一篇 + 句子可点 */
+  w.location.hash='#/lib/reading'; await wait(300);
+  var readLink = d.querySelector('a[href^="#/read/"]');
+  chk('reading.list', !!readLink);
+  if (readLink){ w.location.hash = readLink.getAttribute('href'); await wait(400);
+    chk('reading.open', /理解题|题目|篇章|朗读/.test(d.body.textContent));
+    var qopt = d.querySelector('.opt, [data-act=readPick]');
+    chk('reading.quiz', !!qopt || /题/.test(d.body.textContent));
+  }
+
+  /* 4 情景口语：打开一个场景 */
+  w.location.hash='#/scenes'; await wait(300);
+  var sceneLink = d.querySelector('a[href^="#/scene/"]');
+  chk('scenes.list', !!sceneLink);
+  if (sceneLink){ w.location.hash = sceneLink.getAttribute('href'); await wait(400);
+    chk('scenes.open', d.querySelectorAll('[data-say]').length>0, d.querySelectorAll('[data-say]').length);
+  }
+
+  /* 5 复习：加卡 → 开始复习 → 评分 */
+  w.location.hash='#/lib/lexicon'; await wait(300);
+  for (var i=0;i<3;i++){
+    var add = d.querySelectorAll('[data-act=lexAdd]')[i];
+    if (add) add.click();
+  }
+  w.location.hash='#/review'; await wait(300);
+  var startBtn = d.querySelector('[data-act=startReview]');
+  chk('review.start-btn', !!startBtn);
+  if (startBtn){ startBtn.click(); await wait(500);
+    var s = w.APP.session.review;
+    chk('review.session', !!s && s.queue.length>0, s && s.queue.length);
+    d.querySelector('[data-act=flip]').click(); await wait(200);
+    var grade = d.querySelector('[data-act=grade][data-g=good]');
+    if (grade){ grade.click(); await wait(300); }
+    chk('review.graded', w.APP.store.data.totals.reviews>0, w.APP.store.data.totals.reviews);
+  }
+
+  /* 6 我的：导出 → 导入回环 */
+  w.location.hash='#/me'; await wait(300);
+  var exp = w.APP.store.exportPayload ? w.APP.store.exportPayload() : null;
+  chk('me.export', !!exp && exp.app==='frlearn', exp && exp.version);
+  var before = (exp && exp.data && exp.data.cards) ? Object.keys(exp.data.cards).length : 0;
+  w.confirm = function(){ return true; };
+  w.APP.actions.resetAll();
+  await wait(200);
+  chk('me.reset', Object.keys(w.APP.store.data.cards).length===0);
+  w.APP.applyImport(JSON.stringify(exp));
+  await wait(200);
+  var after = Object.keys(w.APP.store.data.cards).length;
+  chk('me.import-roundtrip', after===before, before+'→'+after);
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

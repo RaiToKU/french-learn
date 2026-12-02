@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<script>
+var now = Date.now();
+localStorage.setItem('frlearn.v2', '{broken json');
+localStorage.setItem('frlearn.backup.v2', JSON.stringify({
+  app: 'frlearn', version: 2, savedAt: now,
+  data: {cards: {'lx:A:1': {box: 2, due: now, reps: 1, lapses: 0, last: 0}},
+         stars: {}, days: {}, settings: {rate: 1, hideCn: false}, created: now,
+         xp: 777, totals: {reviews: 3, correct: 5, games: 1, maxCombo: 3, grammarCorrect: 0},
+         best: {match: 4}, claims: {}, scenesSeen: {}, lastBackupAt: now}
+}));
+var f = document.createElement('iframe');
+f.src = '../index.html#/me'; f.style.width = '520px'; f.style.height = '900px';
+f.onload = function(){
+  setTimeout(function(){
+    var w = f.contentWindow, d = f.contentDocument;
+    var fixed = false;
+    try { fixed = !!JSON.parse(localStorage.getItem('frlearn.v2')).cards; } catch (e) { fixed = false; }
+    document.title = 'restored-xp:' + (w.APP.store.data.xp === 777 ? 'ok' : 'FAIL(' + w.APP.store.data.xp + ')') +
+      ' | main-rewritten:' + (fixed ? 'ok' : 'FAIL') +
+      ' | cards:' + Object.keys(w.APP.store.data.cards).length +
+      ' | toast:' + (d.querySelector('.toast') ? 'ok' : 'none');
+  }, 900);
+};
+document.body.appendChild(f);
+</script></body></html>

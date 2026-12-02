@@ -2,6 +2,7 @@
    用法：node scripts/ci-check.js */
 global.window = global;
 const path = require('path');
+const fs = require('fs');
 const ROOT = path.join(__dirname, '..');
 const FILES = ['data/lexicon-meta.js', 'data/lexicon-a1.js', 'data/lexicon-a2.js',
   'data/lexicon-b1.js', 'data/lexicon-b2.js', 'data/lexicon-c1.js', 'data/lexicon-ext.js',
@@ -61,6 +62,17 @@ CORE.forEach(function (lv) {
 if (missingDetail.length > 25) fail('词频数据漏了 ' + missingDetail.length + ' 个普通单词: ' + missingDetail.slice(0, 5).join(','));
 console.log('词频漏项(普通单词)', missingDetail.length, missingDetail.slice(0, 6).join(','));
 
+/* 5b. 扩展词表的普通单词也要有词频/屈折：扩展词表一改就得重跑 enrich-lexicon.py，
+       否则「新加的 22 个词没有词频」这种不自洽没人拦（核心词表有闸，扩展没有） */
+const extMissing = ext.filter(function (e) {
+  return /^[a-zàâäçéèêëîïôöùûüÿœæ]+$/.test(e.w) && !FR.LEX_DETAIL[e.w.toLowerCase()];
+});
+if (extMissing.length > 5) {
+  fail('扩展词表有 ' + extMissing.length + ' 个普通单词缺词频数据（重跑 enrich-lexicon.py）: '
+    + extMissing.slice(0, 5).map(function (e) { return e.w; }).join(','));
+}
+console.log('扩展词频漏项', extMissing.length);
+
 /* 6. 变位池：基础/进阶条数一致、形式六项且干净 */
 const verbs = Object.keys(FR.VERB_FORMS || {}).length;
 if (verbs < 1000) fail('变位池太小: ' + verbs);
@@ -81,4 +93,28 @@ if (badForms.length) fail('变位形式异常: ' + badForms.slice(0, 3).map(func
 const g = (FR.GRAMMAR || []).length, v = (FR.VERBS || []).length, s = (FR.SCENES || []).length;
 if (g < 60 || v < 20 || s < 10) fail('语法/动词/情景数量异常');
 console.log('lexicon', lx, '+', ext.length, '| grammar', g, '| verbs', v, '| scenes', s, '| verb-forms', verbs);
+
+/* 8. index.html 的本地资源必须逐个带 ?v= 且等于 APP.version
+      （18 处手改，漏一处 / 空值 / 写成 ?v=1.5.7&x=1 都算老缓存） */
+const vm = /APP\.version\s*=\s*'([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8'));
+if (!vm) fail('js/app.js 里找不到 APP.version');
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const LOCAL_RE = /(?:src|href)="([^"]+)"/g;
+const local = [];
+let rm;
+while ((rm = LOCAL_RE.exec(html))) {
+  const url = rm[1];
+  if (/^(?:[a-z]+:|\/\/)/i.test(url) || url.charAt(0) === '#') continue;   /* 外链 / data: / 锚点 */
+  local.push(url);
+}
+if (!local.length) fail('index.html 里没有本地资源引用');
+const noVer = local.filter(function (u) { return !/[?&]v=/.test(u); });
+if (noVer.length) fail('这些本地资源没带 ?v=（浏览器的老缓存）：' + noVer.slice(0, 4).join(', '));
+const badVer = local.filter(function (u) {
+  const q = /[?&]v=([^&]*)/.exec(u);
+  return !q || q[1] !== vm[1];
+});
+if (badVer.length) fail('index.html 的 ?v= 与 APP.version(' + vm[1] + ') 不一致: ' + badVer.slice(0, 4).join(', '));
+console.log('index.html 本地资源', local.length, '处，?v=' + vm[1]);
+
 console.log('✓ CI 自检通过');

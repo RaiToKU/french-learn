@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/lib/lexicon" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(400);
+  for(var i=0;i<40;i++){ await wait(300); if(w.APP.catalog.ext && w.APP.catalog.ext.length) break; }
+  chk('ext.loaded', (w.APP.catalog.ext||[]).length>2000, (w.APP.catalog.ext||[]).length);
+  chk('ext.chip', !!d.querySelector('[data-act=lexLevel][data-v="EXT"]'));
+  var chipTxt = (d.querySelector('[data-act=lexLevel][data-v="EXT"]')||{}).textContent||'';
+  chk('ext.chip-label', /扩展/.test(chipTxt) && /26|27/.test(chipTxt), chipTxt.replace(/\s+/g,' '));
+  chk('tab.badge', /96[0-9][0-9]/.test((d.querySelector('.tabstrip')||{}).textContent||''), (d.querySelector('.tabstrip')||{}).textContent);
+  /* 搜索扩展词 */
+  var inp=d.querySelector('[data-input=lexSearch]'); inp.value='狒狒'; w.APP.actions.lexSearch(inp); await wait(300);
+  var res=w.APP.part.lexFiltered();
+  chk('ext.search', res.length>=1 && res.every(function(x){return x.lv==='EXT';}), res.length + ':' + res.slice(0,2).map(function(x){return x.w;}).join(','));
+  /* 展开扩展词条：有说明、无例句 */
+  var it=res[0];
+  var card=d.querySelector('[data-act=lexToggle][data-id="'+it.id+'"]'); card.click();
+  for(var j=0;j<30;j++){ await wait(200); if(d.querySelector('.conj-note')||d.querySelector('.meta-grid')) break; }
+  chk('ext.detail-note', /扩展词条/.test(d.body.textContent));
+  chk('ext.no-example', !/例句/.test((d.querySelector('.word.open .ex')||{}).textContent||''));
+  chk('ext.meta', (d.querySelectorAll('.meta-cell')||[]).length===3, d.querySelectorAll('.meta-cell').length);
+  /* 练习题库不受影响 */
+  chk('practice.core-only', w.APP.catalog.lexicon.length===6998 && !w.APP.catalog.lexicon.some(function(x){return x.lv==='EXT';}), w.APP.catalog.lexicon.length);
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

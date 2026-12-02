@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0}iframe{width:520px;height:1000px;border:0}</style></head><body>
+<iframe id="f" src="../index.html#/me"></iframe>
+<script>
+var log = [];
+function chk(n, ok){ log.push(n + ':' + (ok ? 'ok' : 'FAIL')); document.title = log.join(' | '); }
+function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function(){
+  var d = f.contentDocument, w = f.contentWindow;
+  try {
+    await wait(700);
+    chk('storage.writable', w.APP.store.storageOK === true);
+    chk('me.section', !!d.querySelector('[data-act="exportData"]') && !!d.querySelector('[data-act="restoreBackup"]'));
+
+    /* 造一点进度 */
+    w.APP.actions.exportData(); await wait(200);
+    var json = w.APP.store.exportJSON();
+    var obj = JSON.parse(json);
+    chk('export.wrapper', obj.app === 'frlearn' && obj.version === 2 && !!obj.data && !!obj.savedAt);
+    chk('export.cards-field', typeof obj.data.cards === 'object');
+
+    /* 坏数据拒绝 */
+    var bad = w.APP.store.parseImport({hello: 1});
+    chk('import.reject', bad.ok === false && /cards/.test(bad.error));
+
+    /* 正常导入 */
+    var snapshotData = JSON.parse(json);
+    snapshotData.data.cards = {'lx:X:1': {box: 2, due: Date.now(), reps: 1, lapses: 0, last: 0}};
+    snapshotData.data.xp = 999;
+    var r = w.APP.store.parseImport(snapshotData);
+    chk('import.summary', r.ok === true && r.summary.cards === 1 && r.summary.xp === 999);
+
+    /* 自动备份存在 */
+    var info = w.APP.store.backupInfo();
+    chk('backup.exists', !!info && info.savedAt > 0);
+
+    /* 清空后可回滚 */
+    w.APP.store.data.xp = 12345; w.APP.store.persist(); w.APP.store.snapshot();
+    w.APP.store.reset();
+    chk('reset.clears', w.APP.store.data.xp === 0);
+    var back = w.APP.store.restoreBackup();
+    chk('backup.restore', back === true && w.APP.store.data.xp === 12345);
+
+    /* 主键损坏 → 重新加载应从备份恢复 */
+    w.localStorage.setItem('frlearn.v2', '{broken json');
+    f.onload = function(){
+      setTimeout(function(){
+        var w2 = f.contentWindow;
+        var d2 = f.contentDocument;
+        chk('boot.restore-from-backup', w2.APP.store.data.xp === 12345 || w2.APP.store.data.xp > 0);
+        chk('boot.toast-shown', !!d2.querySelector('.toast'));
+        document.title = log.join(' | ');
+      }, 900);
+    };
+    f.src = 'index.html#/me';
+  } catch (e) {
+    document.title = 'ERR ' + (e && e.message) + ' @ ' + log.join(',');
+  }
+};
+</script></body></html>

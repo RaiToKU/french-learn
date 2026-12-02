@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0}iframe{width:520px;height:1000px;border:0}</style></head><body>
+<iframe id="f" src="../index.html#/home"></iframe>
+<script>
+var log = [];
+function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function chk(n, ok){ log.push(n + ':' + (ok ? 'ok' : 'FAIL')); document.title = log.join(' | '); }
+var f = document.getElementById('f');
+f.onload = async function(){
+  var d = f.contentDocument, w = f.contentWindow;
+  try {
+    await wait(700);
+    /* 句型骨架：加入复习的 id 必须在 catalog 里 */
+    w.location.hash = '#/lib/frames'; await wait(400);
+    var addBtn = d.querySelector('[data-act=lexAdd]');
+    var fid = addBtn.getAttribute('data-id');
+    addBtn.click(); await wait(150);
+    chk('frame.id-in-catalog', !!w.APP.catalog.byId[fid]);
+    chk('frame.card-added', !!w.APP.store.data.cards[fid]);
+
+    /* 情景口语：同样校验 */
+    w.location.hash = '#/scene/cafe'; await wait(400);
+    var add2 = d.querySelector('[data-act=lexAdd]');
+    var cid = add2.getAttribute('data-id');
+    add2.click(); await wait(150);
+    chk('chunk.id-in-catalog', !!w.APP.catalog.byId[cid]);
+
+    /* 复习队列真的能取到这两条 */
+    w.location.hash = '#/review'; await wait(300);
+    w.APP.actions.startReview(); await wait(300);
+    var q = w.APP.session.review ? w.APP.session.review.queue : [];
+    chk('review.queue-has-frames', q.indexOf(fid) >= 0 && q.indexOf(cid) >= 0);
+
+    /* 收藏孤儿清理：塞一个不存在的 id */
+    w.APP.store.data.stars['ghost:1'] = 1; w.APP.store.persist();
+    w.APP.verifyCards();
+    chk('stars.ghost-cleaned', !w.APP.store.data.stars['ghost:1']);
+
+    /* 词数行首屏有内容 */
+    w.location.hash = '#/lib/lexicon'; await wait(350);
+    chk('lexcount.text', (d.querySelector('#lexCount').textContent || '').indexOf('共') === 0);
+
+    document.title = log.join(' | ');
+  } catch (e) {
+    document.title = 'ERR ' + (e && e.message) + ' @ ' + log.join(',');
+  }
+};
+</script></body></html>

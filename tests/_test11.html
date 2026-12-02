@@ -1,0 +1,72 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/games" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(600);
+  chk('hub.cards', d.querySelectorAll('.game-card').length===12, d.querySelectorAll('.game-card').length);
+  chk('count.chips', d.querySelectorAll('[data-act=setCount]').length===5, d.querySelectorAll('[data-act=setCount]').length);
+
+  /* 题量：改成 5 题 */
+  w.location.hash='#/train/judge'; await wait(400);
+  var cs=d.querySelectorAll('[data-act=setCount]');
+  chk('judge.count-chips', cs.length===5, cs.length);
+  cs[0].click(); await wait(300);
+  chk('count.set-5', w.APP.ui.count===5, w.APP.ui.count);
+  chk('count.persisted', JSON.parse(w.localStorage.getItem('frlearn.v2')).settings.count===5);
+  d.querySelector('[data-act=startJudge]').click(); await wait(400);
+  var j=w.APP.session.judge;
+  chk('judge.items-5', j.items.length===5, j.items.length);
+  chk('judge.mix-truth', j.items.some(function(i){return i.truth;}) || j.items.every(function(i){return !i.truth;}));
+  /* 判对 */
+  var it=j.items[0], pick=it.truth?'yes':'no';
+  d.querySelector('[data-act=judgePick][data-v='+pick+']').click(); await wait(200);
+  chk('judge.scored', j.score===1, j.score);
+  chk('judge.fx-pop', !!d.querySelector('.fx-pop'));
+  d.querySelector('[data-act=judgeNext]').click(); await wait(200);
+  chk('judge.next', j.idx===1);
+
+  /* 综合挑战 */
+  w.location.hash='#/train/mix'; await wait(400);
+  d.querySelector('[data-act=startMix]').click(); await wait(500);
+  var m=w.APP.session.mix;
+  chk('mix.items', m.items.length===5, m.items.length);
+  var kinds={}; m.items.forEach(function(i){kinds[i.kind]=1;});
+  chk('mix.has-multiple-kinds', Object.keys(kinds).length>=2, Object.keys(kinds).join(','));
+  chk('mix.items-shaped', m.items.every(function(i){
+     if(i.kind==='close') return !!i.before && !!i.w;
+     if(i.kind==='spell') return !!i.w && !!i.cn;
+     if(i.kind==='conj') return i.opts.length===4 && i.opts.indexOf(i.answer)>=0;
+     if(i.kind==='gram') return !!i.q && Array.isArray(i.q.opts);
+     return !!i.w && typeof i.truth==='boolean';
+  }));
+  /* 连做两题：不崩 */
+  var first=m.items[0];
+  if(first.kind==='judge'){ d.querySelector('[data-act=mixPick][data-v=yes]').click(); }
+  else if(first.kind==='close'||first.kind==='spell'){ var inp=d.getElementById('mixInput'); inp.value=first.w; w.APP.actions.mixType(inp); w.APP.actions.mixCheck(); }
+  else { d.querySelectorAll('[data-act=mixPick]')[0].click(); }
+  await wait(250);
+  chk('mix.answered', m.answered===1, m.answered);
+  d.querySelector('[data-act=mixNext]').click(); await wait(250);
+  chk('mix.advance', m.idx===1);
+
+  /* 随机题量 */
+  w.APP.ui.count='R'; w.APP.store.setCount('R');
+  w.location.hash='#/train/spell'; await wait(300);
+  d.querySelector('[data-act=startSpell]').click(); await wait(400);
+  var n1=w.APP.session.spell.items.length;
+  w.APP.actions.startSpell(); await wait(200);
+  var n2=w.APP.session.spell.items.length;
+  chk('count.random-range', n1>=3 && n1<=60 && n2>=3 && n2<=60, n1+'/'+n2);
+
+  /* 点击特效：水波纹会在 pointerdown 后挂上 */
+  var btn=d.querySelector('[data-act=spellCheck]');
+  btn.dispatchEvent(new w.PointerEvent('pointerdown', {bubbles:true, clientX:10, clientY:10}));
+  await wait(60);
+  chk('fx.ripple', !!d.querySelector('.ripple'));
+  document.title=log.join(' | ');
+};
+</script></body></html>

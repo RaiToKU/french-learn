@@ -5,3 +5,11 @@ backups/
 # 本地调试用的临时页面（截图/测试台）
 _*.html
 css/_*.css
+# 例外：tests/ 下的回归页要入库存（tests/README.md 描述的就是它们，被忽略等于对外说了个空体系）
+# 只放行这两类，tests/ 下其它 _*.html 临时页仍被忽略
+!tests/_walk*.html
+!tests/_test*.html
+
+# Python 字节码
+__pycache__/
+*.pyc

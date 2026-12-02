@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/home" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(120);
+  chk('boot.only-a1', Object.keys(w.FR.LEXICON).length===1 && !!w.FR.LEXICON.A1, Object.keys(w.FR.LEXICON).join(','));
+  chk('boot.catalog-a1', w.APP.counts.lexicon===820, w.APP.counts.lexicon);
+  chk('boot.meta', !!w.FR.LEXICON_META && w.FR.LEXICON_META.total===6998, w.FR.LEXICON_META && w.FR.LEXICON_META.total);
+
+  /* 级别 chip 在未载入时是 loading 态 */
+  w.location.hash='#/games'; await wait(150);
+  var chips=d.querySelectorAll('[data-act=setLevel]');
+  var loading=Array.prototype.filter.call(chips, function(c){return c.classList.contains('loading');}).length;
+  chk('chip.loading-state', loading>=1, loading);
+
+  /* 等预载把 A2/B1/B2 都拉下来 */
+  var ok=false;
+  for(var i=0;i<40;i++){ await wait(300); if(Object.keys(w.FR.LEXICON).length===5){ok=true;break;} }
+  chk('prefetch.all-levels', ok, Object.keys(w.FR.LEXICON).join(','));
+  chk('catalog.full-after', w.APP.counts.lexicon===6998, w.APP.counts.lexicon);
+  var chips2=d.querySelectorAll('[data-act=setLevel]');
+  var stillLoading=Array.prototype.filter.call(chips2, function(c){return c.classList.contains('loading');}).length;
+  chk('chip.lit-up', stillLoading===0, stillLoading);
+
+  /* 选 B1 生效 */
+  d.querySelector('[data-act=setLevel][data-v="B1"]').click(); await wait(250);
+  chk('level.select-b1', w.APP.ui.level==='B1', w.APP.ui.level);
+
+  /* 词典页：加载完后计数正常 */
+  w.location.hash='#/lib/lexicon'; await wait(300);
+  var txt=d.body.textContent;
+  chk('lexicon.counts', w.APP.counts.lexicon===6998, (txt.match(/共 \d+ 条/)||[''])[0]);
+  var cards=d.querySelectorAll('.word').length;
+  chk('lexicon.render', cards>10, cards);
+  document.title=log.join(' | ');
+};
+</script></body></html>

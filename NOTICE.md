@@ -28,7 +28,7 @@
 
 ## 其它第三方数据（CC BY-SA 4.0）
 
-- **扩展词表**（`data/lexicon-ext.js`，2,639 条）：来自 [中文维基词典](https://zh.wiktionary.org)（CC BY-SA 4.0），经 [kaikki.org](https://kaikki.org/zhwiktionary/) 解析。只保留「在 Lexique383 中确认为词元、口语频次 ≥ 0.5、释义含中文、且不与核心词表重复」的条目；这些词**没有 CECR 分级与例句**，只用于查词。
+- **扩展词表**（`data/lexicon-ext.js`，2,655 条）：来自 [中文维基词典](https://zh.wiktionary.org)（CC BY-SA 4.0），经 [kaikki.org](https://kaikki.org/zhwiktionary/) 解析。只保留「在 Lexique383 中确认为词元、口语频次 ≥ 0.5、释义含中文、且不与核心词表重复」的条目；同形不同词性的义项合并保留（词性写作 `n./adj.`，名词优先），纯屈折说明的条目剔除；这些词**没有 CECR 分级与例句**，只用于查词。
 - **词频 / 音节 / 词形变化**（`data/lex-detail.js`）：来自 [Lexique383](http://www.lexique.org/)（New, Pallier, Brysbaert & Ferrand；CC BY-SA 4.0）。
 
 两者均为 CC BY-SA 4.0，与本项目「署名 · 非商业 · 相同方式共享」兼容；商业使用前请一并替换这两份数据。

@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/lib/lexicon" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(400);
+  for(var i=0;i<40;i++){ await wait(250); if(w.APP.counts.lexicon===6998) break; }
+
+  /* 1) 搜索：只匹配词形/释义，例句里出现的关键词不算命中 */
+  var inp = d.querySelector('[data-input=lexSearch]');
+  inp.value = '表妹'; w.APP.actions.lexSearch(inp); await wait(200);
+  chk('search.no-example-hit', w.APP.part.lexFiltered().length===0, w.APP.part.lexFiltered().length);
+  inp.value = 'gouvernement'; w.APP.actions.lexSearch(inp); await wait(200);
+  var res = w.APP.part.lexFiltered();
+  chk('search.word-hit', res.length>0 && res.every(function(x){ return x.w.toLowerCase().indexOf('gouvernement')>=0; }), res.length);
+  chk('search.only-headword', res.every(function(x){ return x.w.toLowerCase().indexOf('gouvernement')>=0 || String(x.cn).indexOf('gouvernement')>=0; }));
+  inp.value = '工作'; w.APP.actions.lexSearch(inp); await wait(200);
+  chk('search.cn-hit', w.APP.part.lexFiltered().length>0, w.APP.part.lexFiltered().length);
+  inp.value = ''; w.APP.actions.lexSearch(inp); await wait(150);
+
+  /* 2) 动词详情带现在时变位 */
+  var verb = w.APP.catalog.lexicon.filter(function(x){ return /^v\./.test(x.p) && x.w==='aller'; })[0] ||
+             w.APP.catalog.lexicon.filter(function(x){ return /^v\./.test(x.p); })[0];
+  inp.value = verb.w; w.APP.actions.lexSearch(inp); await wait(300);
+  var card = d.querySelector('[data-act=lexToggle][data-id="' + verb.id + '"]');
+  chk('detail.card', !!card, verb.w);
+  card.click();
+  for(var j=0;j<30;j++){ await wait(200); if(d.querySelector('.conj-box .conj-row')) break; }
+  var rows = d.querySelectorAll('.conj-pres .conj-row');
+  chk('detail.conj-rows', rows.length===6, rows.length);
+  var first = rows[0] ? rows[0].textContent : '';
+  chk('detail.conj-je', /^je/.test(first.replace(/\s+/g,' ').trim()), first.replace(/\s+/g,' ').trim());
+  /* 2b) 命令式只有三个人称，aller 是不规则形 */
+  var irows = d.querySelectorAll('.conj-impv .conj-row');
+  chk('detail.impv-rows', irows.length===3, irows.length);
+  chk('detail.impv-persons', Array.from(irows).map(function(r){return r.querySelector('.p').textContent.trim();}).join('/')==='tu/nous/vous', Array.from(irows).map(function(r){return r.querySelector('.p').textContent.trim();}).join('/'));
+
+  /* 3) 变位练习：时式多选 + 按选择出题 */
+  w.location.hash='#/train/conj'; await wait(400);
+  var chips = d.querySelectorAll('[data-act=conjTense]');
+  chk('tense.chips', chips.length===7, chips.length);
+  chk('tense.default-pres', d.querySelector('[data-act=conjTense][data-v=pres]').classList.contains('on'));
+  /* 选上简单将来式（进阶文件） */
+  d.querySelector('[data-act=conjTense][data-v=fut]').click();
+  await wait(300);
+  chk('tense.persisted', (w.APP.store.settings().conjTenses||[]).indexOf('fut')>=0, JSON.stringify(w.APP.store.settings().conjTenses));
+  d.querySelector('[data-act=startConj]').click();
+  for(var k=0;k<60;k++){ await wait(250); if(w.APP.session.conj) break; }
+  var s = w.APP.session.conj;
+  chk('tense.adv-loaded', !!w.FR.VERB_TENSES_ADV, Object.keys(w.FR.VERB_TENSES_ADV||{}).length);
+  chk('tense.session', !!s && s.items.length>0, s && s.items.length);
+  var labels = s ? Array.from(new Set(s.items.map(function(x){return x.tenseLabel;}))).sort() : [];
+  chk('tense.in-items', labels.length>0 && labels.every(function(l){ return l==='现在时'||l==='简单将来时'; }), labels.join('/'));
+  chk('tense.opt-contract', !!s && s.items.every(function(it){ return it.opts.length>=3 && it.opts.indexOf(it.answer)>=0 && new Set(it.opts).size===it.opts.length; }));
+
+  /* 4) 冲刺也认同一套选择 */
+  w.location.hash='#/games/conj'; await wait(300);
+  var gchips = d.querySelectorAll('[data-act=conjTense]').length;
+  chk('tense.gconj-chips', gchips===7, gchips);
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

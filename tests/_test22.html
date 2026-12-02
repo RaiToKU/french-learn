@@ -1,0 +1,64 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/lib/lexicon" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(400);
+  var v = w.APP.version;
+  chk('version.format', /^\d+\.\d+\.\d+$/.test(v||''), String(v));
+  /* 每处 ?v= 都必须等于 APP.version（漏改一处就是老缓存；CI 里有同一道闸） */
+  var vtags = (d.documentElement.innerHTML.match(/\?v=[^"']+/g)||[]).map(function(s){ return s.slice(3); });
+  var vstale = vtags.filter(function(x){ return x !== v; });
+  chk('cache-bust.all', vtags.length > 0 && vstale.length === 0, vtags.length + ' 处 · 不一致 ' + vstale.slice(0,3).join(','));
+  for(var i=0;i<40;i++){ await wait(250); if(w.APP.counts.lexicon===6998) break; }
+  async function open(w0){
+    var inp=d.querySelector('[data-input=lexSearch]'); inp.value=w0; w.APP.actions.lexSearch(inp); await wait(250);
+    var it=w.APP.catalog.lexicon.filter(function(x){return x.w===w0;})[0];
+    if(!it) return null;
+    var card=d.querySelector('[data-act=lexToggle][data-id="'+it.id+'"]'); if(!card) return null;
+    card.click();
+    for(var j=0;j<40;j++){ await wait(200); if(d.querySelector('.conj-box .conj-row')||d.querySelector('.conj-note')) break; }
+    return it;
+  }
+  await open('aller');
+  chk('verb.rows', d.querySelectorAll('.conj-pres .conj-row').length===6);
+  chk('verb.impv-rows', d.querySelectorAll('.conj-impv .conj-row').length===3);
+  chk('verb.impv-forms', Array.from(d.querySelectorAll('.conj-impv .f')).map(function(x){return x.textContent;}).join(',')==='va,allons,allez', Array.from(d.querySelectorAll('.conj-impv .f')).map(function(x){return x.textContent;}).join(','));
+  await open('se lever');
+  chk('pronominal.label', /代词式/.test((d.querySelector('.conj-pres')||{}).textContent||''));
+  chk('pronominal.impv', Array.from(d.querySelectorAll('.conj-impv .f')).map(function(x){return x.textContent;}).join(',')==='lève-toi,levons-nous,levez-vous', Array.from(d.querySelectorAll('.conj-impv .f')).map(function(x){return x.textContent;}).join(','));
+  /* 数据里 dépêcher 的命令式自带自反代词，不能粘成 te dépêche-toi；非代词式的 dépêcher 要剥掉代词 */
+  function impvText(){ return Array.from(d.querySelectorAll('.conj-impv .f')).map(function(x){return x.textContent;}).join(','); }
+  await open('se dépêcher');
+  chk('dep.impv-no-double', impvText()==='dépêche-toi,dépêchons-nous,dépêchez-vous', impvText());
+  /* 词表里 dépêcher 的现在时自带自反代词，不能拼成「me me dépêche」 */
+  var p0 = (d.querySelectorAll('.conj-pres .conj-row')[0]||{}).textContent||'';
+  chk('dep.pres-single-pronoun', /me dépêche/.test(p0) && !/me me /.test(p0), p0.replace(/\s+/g,' ').trim());
+  /* dépêcher 释义是「（se ~）赶快」，词表也按代词式存，所以显示成代词式才对 */
+  await open('dépêcher');
+  chk('dep.pronominal', impvText()==='dépêche-toi,dépêchons-nous,dépêchez-vous', impvText());
+  /* 词表里 23 条键本身带 s'（s'abonner / s'enfuir…），命中直查也不能丢自反代词 */
+  await open("s'abonner");
+  chk('sreflex.impv', impvText()==='abonne-toi,abonnons-nous,abonnez-vous', impvText());
+  chk('sreflex.pres', /m'abonne/.test((d.querySelectorAll('.conj-pres .conj-row')[0]||{}).textContent||''));
+  /* -ayer 动词的 tu 命令式不该带直陈式的 -s */
+  await open('payer');
+  chk('ayer.tu-no-s', impvText().split(',')[0]==='paie / paye', impvText());
+  /* à 结尾的补语要能剥掉（\\b 对非 ASCII 不生效） */
+  await open('renoncer à');
+  chk('a-complement.rows', d.querySelectorAll('.conj-pres .conj-row').length===6);
+  chk('a-complement.impv', impvText()==='renonce,renonçons,renoncez', impvText());
+  await open('déjeuner');
+  chk('dual.rows', d.querySelectorAll('.conj-pres .conj-row').length===6);
+  chk('dual.label', /亦作动词/.test((d.querySelector('.conj-pres')||{}).textContent||''));
+  await open('baguette');
+  chk('noun.no-rows', d.querySelectorAll('.conj-box .conj-row').length===0);
+  chk('noun.note', /没有变位/.test((d.querySelector('.conj-note')||{}).textContent||''), (d.querySelector('.conj-note')||{}).textContent);
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

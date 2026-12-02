@@ -1,0 +1,84 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/home" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(120);
+
+  /* 1) 未载入级别的既有记录 + 未知 lx: id 都不能被误删 */
+  var data = w.APP.store.data;
+  data.cards['lx:C1:deadbeef'] = {box:2,due:Date.now(),sig:'x',added:Date.now()};
+  data.cards['lx:ZZ:whatever'] = {box:1,due:Date.now(),sig:'y',added:Date.now()};
+  w.APP.store.persist();
+  /* C1 可能已被 prefetch 载入（慢机器更容易）——那种情况下「未载入的级别不校验」这条测不了，标 skip 而不是假 FAIL */
+  var c1Loaded = w.APP.loader.loaded('C1');
+  if (!c1Loaded) chk('guard.c1-not-loaded', true, Object.keys(w.FR.LEXICON).join(','));
+  else log.push('guard.c1-not-loaded:skip(C1 已预载)');
+  w.APP.verifyCards();
+  var d2 = w.APP.store.data;
+  if (!c1Loaded) chk('guard.c1-kept', !!d2.cards['lx:C1:deadbeef']);
+  else log.push('guard.c1-kept:skip(C1 已预载)');
+  chk('guard.unknown-kept', !!d2.cards['lx:ZZ:whatever']);
+  delete d2.cards['lx:ZZ:whatever'];
+  delete d2.cards['lx:C1:deadbeef'];
+  w.APP.store.persist();
+
+  /* 2) 语库 tab 徽标用总量（不因懒加载显示 820） */
+  w.location.hash='#/lib/lexicon'; await wait(250);
+  chk('lexicon.badge-total', /<b[^>]*>6998</.test(d.body.innerHTML));
+  chk('lexicon.source-line', /A1 820 \/ A2 1387 \/ B1 2228 \/ B2 2109 \/ C1 454/.test(d.body.textContent));
+
+  /* 3) 变位池契约 */
+  for(var i=0;i<40;i++){ await wait(250); if(w.APP.loader.loaded('C1')) break; }
+  await w.APP.loader.loadForms();
+  var keys = Object.keys(w.FR.VERB_FORMS);
+  chk('forms.count', keys.length>1200, keys.length);
+  var vf = w.APP.part.verbForms();
+  chk('forms.clean', !Object.keys(vf).some(function(k){
+    return ['pres','pc','imp'].some(function(tn){
+      var ff = vf[k][tn];
+      return ff.length!==6 || ff.some(function(x){ return !x || /^[—–-]+$/.test(x) || /^(j|m|t|s|n|qu)'/i.test(x); });
+    });
+  }));
+  var pool = w.APP.part.conjPool(['pres']);
+  chk('pool.size', pool.length===keys.length, pool.length);
+  var bad=0, nul=0;
+  for (var k2=0;k2<300;k2++){
+    var it = w.APP.part.conjItem(pool);
+    if (!it) { nul++; continue; }
+    if (new Set(it.opts).size!==4 || it.opts.indexOf(it.answer)<0) bad++;
+  }
+  chk('item.contract', bad===0, bad);
+  chk('item.null-safe', nul===0, nul);
+
+  /* 4) 关于页：期望值从 meta / APP.version 取，语料增删与发版都不该打断断言 */
+  w.location.hash='#/me'; await wait(300);
+  var txt = d.body.textContent;
+  var meta = w.FR.LEXICON_META || {};
+  var wantWords = '词汇 ' + meta.totalAll + ' 条（核心 ' + meta.total + ' + 扩展 ' + meta.ext + '）';
+  chk('me.total-words', txt.indexOf(wantWords) >= 0, (txt.match(/词汇 [0-9]+ 条[^·]*/)||[''])[0]);
+  chk('me.version', txt.indexOf('版本 v' + w.APP.version) >= 0, w.APP.version);
+  chk('me.verbs', /变位练习池 1351 个动词/.test(txt), (txt.match(/变位练习池 [0-9]+ 个动词/)||[''])[0]);
+
+  /* 5) 正在输入时后台补载级别：afterLevelLoaded 看到焦点在输入框就该只刷 chips、不重建 DOM
+        （老写法调的是不存在的 APP.rebuild，等于什么都没测） */
+  var area = d.getElementById('importArea');
+  if (area) area.focus();
+  area.value = '{"app":"frlearn"}';
+  area.dispatchEvent(new w.Event('input', {bubbles:true}));
+  if (!w.APP.loader.loaded('C1')) {
+    await w.APP.loader.load(['C1']);
+    await wait(400);
+    var area2 = d.getElementById('importArea');
+    chk('import.kept', !!area2 && area2.value.indexOf('frlearn')>=0, area2 && area2.value.slice(0,16));
+  } else {
+    log.push('import.kept:skip(C1 已预载)');
+  }
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

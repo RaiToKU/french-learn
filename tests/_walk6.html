@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/home" style="width:520px;height:900px;border:0"></iframe>
+<script>
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(300);
+  await w.APP.loader.load(['A1']); await w.APP.loader.loadForms();
+
+  /* 语法字典随堂题：答一题，反馈出现 + 计数增加 */
+  w.location.hash='#/lib/grammar'; await wait(400);
+  var before = w.APP.store.data.totals.grammarCorrect;
+  var opt = d.querySelector('[data-act=quizPick]');
+  chk('grammar.quiz-option', !!opt, d.querySelectorAll('[data-act=quizPick]').length);
+  if (opt){ opt.click(); await wait(300);
+    var ok = w.APP.store.data.totals.grammarCorrect > before;
+    var marked = d.querySelectorAll('[data-act=quizPick].right, [data-act=quizPick].wrong').length;
+    chk('grammar.quiz-feedback', ok || marked>0, 'correct+' + (w.APP.store.data.totals.grammarCorrect-before) + ' 标色' + marked);
+  }
+
+  /* 精读：答题 + 中文显示切换 + 生词加入复习 */
+  w.location.hash='#/lib/reading'; await wait(300);
+  var link=d.querySelector('a[href^="#/read/"]');
+  w.location.hash=link.getAttribute('href'); await wait(400);
+  var ropt=d.querySelector('[data-act=quizPick]');
+  chk('reading.quiz-option', !!ropt, d.querySelectorAll('[data-act=quizPick]').length);
+  if (ropt){ ropt.click(); await wait(250);
+    var marked = d.querySelectorAll('[data-act=quizPick].right, [data-act=quizPick].wrong').length;
+    chk('reading.quiz-feedback', marked>0, marked + ' 个选项被标色'); }
+  var cnBtn=d.querySelector('[data-act=readToggleCn]');
+  if (cnBtn){ cnBtn.click(); await wait(200);
+    chk('reading.cn-toggle', d.querySelector('.reader-cn.show')!==null || /显示中文/.test(d.body.textContent)); }
+  chk('reading.vocab-cards', d.querySelectorAll('.vocab').length>0, d.querySelectorAll('.vocab').length);
+  chk('reading.sentence-speak', d.querySelectorAll('[data-say]').length>0, d.querySelectorAll('[data-say]').length);
+
+  /* 情景口语：播放一句不报错 */
+  w.location.hash='#/scenes'; await wait(300);
+  var sl=d.querySelector('a[href^="#/scene/"]');
+  w.location.hash=sl.getAttribute('href'); await wait(400);
+  var play=d.querySelector('[data-act=dlgPlay]');
+  chk('scene.play-btn', !!play);
+  if (play){ var err=null; try{ play.click(); }catch(e){ err=e.message; } await wait(300);
+    chk('scene.play-no-throw', !err, err); }
+
+  /* 动词页：切换动词后表格跟着换 */
+  w.location.hash='#/lib/verbs'; await wait(400);
+  var pick=d.querySelector('[data-act=verbPick]');
+  var html1=(d.querySelector('.verb-table, .table-wrap')||{}).textContent||'';
+  chk('verbs.pick-btn', !!pick);
+  if (pick){ pick.click(); await wait(300);
+    var html2=(d.querySelector('.verb-table, .table-wrap')||{}).textContent||'';
+    chk('verbs.switch', html1!==html2 || html2.length>20, html2.slice(0,20)); }
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>

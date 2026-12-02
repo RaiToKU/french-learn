@@ -18,6 +18,8 @@ window.APP = window.APP || {};
   APP.views.review = function () {
     var st = APP.store.stats();
     var s = APP.session.review;
+    /* 扩展词表没载入时，到期的扩展卡会被排期跳过 —— 这里显式提示，不能静默少卡 */
+    var heldExt = APP.store.extHeld ? APP.store.extHeld() : 0;
 
     if (!s) {
       var totalAll = (FR.LEXICON_META && FR.LEXICON_META.total) || APP.catalog.all.length;
@@ -35,6 +37,10 @@ window.APP = window.APP || {};
           '<div class="stat"><b>' + st.learned + '</b><span>已掌握</span></div>' +
           '<div class="stat"><b>' + st.streak + '</b><span>连续天数</span></div>' +
           '</div>' +
+          (heldExt ? '<div class="card" style="margin-top:10px"><p class="small">' +
+            '有 <b>' + heldExt + '</b> 张扩展词卡已到期，但扩展词表没载入 —— ' +
+            '<button class="btn btn-sm" data-act="reloadExt">重试载入</button>' +
+            '，载入后它们会回到队列。</p></div>' : '') +
           '<button class="btn primary wide" style="margin-top:14px" data-act="startReview" ' + (st.due + newLeft === 0 ? 'disabled' : '') + '>' +
           (st.due > 0 ? '复习 ' + Math.max(1, queue) + ' 张' : '学习新词') + ' →</button>' +
           '<p class="muted small center" style="margin-top:10px">还有 ' + newLeft + ' 个词条/句式未进入复习队列 · 每张 +2 XP</p>' +
@@ -79,7 +85,7 @@ window.APP = window.APP || {};
     return {
       html:
         '<div class="row between" style="margin-bottom:10px">' +
-        '<span class="tag lv">' + U.esc(item.lv === 'EXT' ? '扩展' : (item.lv || '')) + '</span>' +
+        '<span class="tag lv">' + U.esc(P.levelLabel(item.lv)) + '</span>' +
         '<span class="muted small">' + (s.i + 1) + ' / ' + s.queue.length + ' · ' + badge + '</span></div>' +
         '<div class="flash ' + (s.flipped ? 'flipped' : '') + '" data-act="flip" role="button" tabindex="0" aria-label="翻转卡片">' +
         '<div class="face">' + front + back +
