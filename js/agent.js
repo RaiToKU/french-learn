@@ -97,7 +97,7 @@ window.APP = window.APP || {};
     if (!q) return [];
     var nq = U.norm(q);
     if (!nq) return [];
-    var out = [], all = APP.catalog.all || [];
+    var out = [], all = (APP.catalog && APP.catalog.all) || [];
     for (var i = 0; i < all.length && out.length < CAND_MAX; i++) {
       var it = all[i];
       if (it.type !== 'lexicon') continue;
@@ -283,7 +283,7 @@ window.APP = window.APP || {};
     openrouter:  {base: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free'},
     deepseek:    {base: 'https://api.deepseek.com', model: 'deepseek-chat'},
     siliconflow: {base: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct'},
-    pollinations:{base: 'https://text.pollinations.ai', model: 'openai-fast', noKey: true}
+    pollinations:{base: 'https://text.pollinations.ai/openai', model: 'openai-fast', noKey: true, noSuffix: true}
   };
   var QA_COOL = 45000;      /* 公共层实测：每 IP 每 45 秒 1 次 */
   var KEY_COOL = 30000;     /* 池里的 key 被限流后先歇 30 秒 */
@@ -437,7 +437,8 @@ window.APP = window.APP || {};
     if (!cfg) return Promise.reject(new Error('未知 provider: ' + entry.p));
     var headers = {'content-type': 'application/json'};
     if (entry.k) headers.authorization = 'Bearer ' + entry.k;
-    return fetch(cfg.base + '/chat/completions', {
+    var url = cfg.noSuffix ? cfg.base : cfg.base + '/chat/completions';
+    return fetch(url, {
       method: 'POST', headers: headers,
       body: JSON.stringify({model: cfg.model, messages: messages})
     }).then(function (r) {
@@ -496,6 +497,384 @@ window.APP = window.APP || {};
     return next();
   }
 
+  /* ================= Agent Chat：会话 / 检索 / 流式 / 参数 =================
+     会话只存本机 localStorage 独立键，不进 store、不进备份、不进仓库。 */
+
+  /* ---------- 会话存储 ---------- */
+  var CHAT_SLOT = 'frlearn.agent.chat';
+  var MSG_MAX = 4000;        /* 单条消息字符上限 */
+  var MSG_PER_SESSION = 80;  /* 单会话消息条数上限 */
+  var SESSION_MAX = 20;      /* 会话数上限 */
+  var CHAT_BYTES = 900 * 1024;
+
+  function chatDB() {
+    try {
+      var raw = localStorage.getItem(CHAT_SLOT);
+      var db = raw ? JSON.parse(raw) : null;
+      if (db && db.v === 1 && Array.isArray(db.sessions)) return db;
+    } catch (e) {}
+    return {v: 1, activeId: '', sessions: []};
+  }
+
+  function chatSave(db) {
+    try {
+      /* 从最旧的会话开始丢，直到体积达标 */
+      var guard = 0;
+      while (JSON.stringify(db).length > CHAT_BYTES && db.sessions.length > 1 && guard++ < 50) {
+        db.sessions.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+        db.sessions.pop();
+      }
+      while (db.sessions.length > SESSION_MAX) {
+        db.sessions.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+        db.sessions.pop();
+      }
+      localStorage.setItem(CHAT_SLOT, JSON.stringify(db));
+      return {ok: true};
+    } catch (e) {
+      return {ok: false, err: '浏览器存不下（隐私模式或已满）'};
+    }
+  }
+
+  function newId() {
+    return 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+  }
+
+  function chatNew(title) {
+    var db = chatDB();
+    var s = {id: newId(), title: title || '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: []};
+    db.sessions.unshift(s);
+    db.activeId = s.id;
+    chatSave(db);
+    return s;
+  }
+
+  function chatActive() {
+    var db = chatDB();
+    var s = null;
+    for (var i = 0; i < db.sessions.length; i++) if (db.sessions[i].id === db.activeId) { s = db.sessions[i]; break; }
+    if (!s) { s = db.sessions[0] || null; if (s) { db.activeId = s.id; } }
+    return s;
+  }
+
+  function chatSelect(id) {
+    var db = chatDB();
+    for (var i = 0; i < db.sessions.length; i++) {
+      if (db.sessions[i].id === id) { db.activeId = id; chatSave(db); return db.sessions[i]; }
+    }
+    return null;
+  }
+
+  function chatRename(id, title) {
+    var db = chatDB();
+    for (var i = 0; i < db.sessions.length; i++) {
+      if (db.sessions[i].id === id) {
+        db.sessions[i].title = (title || '未命名').slice(0, 60);
+        db.sessions[i].updatedAt = Date.now();
+        chatSave(db);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function chatDelete(id) {
+    var db = chatDB();
+    db.sessions = db.sessions.filter(function (s) { return s.id !== id; });
+    if (db.activeId === id) db.activeId = db.sessions[0] ? db.sessions[0].id : '';
+    chatSave(db);
+    return true;
+  }
+
+  function chatClearAll() {
+    try { localStorage.removeItem(CHAT_SLOT); } catch (e) {}
+    return true;
+  }
+
+  function chatAppend(id, msg) {
+    var db = chatDB(), s = null;
+    for (var i = 0; i < db.sessions.length; i++) if (db.sessions[i].id === id) { s = db.sessions[i]; break; }
+    if (!s) return null;
+    if (msg.c && msg.c.length > MSG_MAX) { msg.c = msg.c.slice(0, MSG_MAX) + '…'; msg.trunc = true; }
+    s.messages.push(msg);
+    if (s.messages.length > MSG_PER_SESSION) s.messages = s.messages.slice(-MSG_PER_SESSION);
+    s.updatedAt = Date.now();
+    /* 首条提问自动做标题 */
+    if (s.title === '新会话' && msg.r === 'u' && msg.c) {
+      s.title = msg.c.replace(/\s+/g, ' ').slice(0, 36) + (msg.c.length > 36 ? '…' : '');
+    }
+    chatSave(db);
+    return s;
+  }
+
+  /* ---------- 设置（含上下文 / 思考深度） ---------- */
+  var CFG_SLOT = 'frlearn.agent.cfg';
+  var CFG_DEFAULT = {
+    provider: '',            /* 空 = 自动（池子顺序） */
+    model: '',
+    base: '',
+    history: 12,             /* 历史消息条数：6 / 12 / 24 */
+    kb: 8,                   /* 知识库注入条数：0 / 5 / 8 / 12 */
+    profile: true,           /* 带上学习者画像 */
+    depth: 'std',            /* fast / std / deep */
+    stream: true
+  };
+
+  function chatCfg() {
+    try {
+      var raw = localStorage.getItem(CFG_SLOT);
+      var c = raw ? JSON.parse(raw) : {};
+      var out = {};
+      Object.keys(CFG_DEFAULT).forEach(function (k) {
+        out[k] = (c && c[k] !== undefined) ? c[k] : CFG_DEFAULT[k];
+      });
+      return out;
+    } catch (e) { return Object.assign({}, CFG_DEFAULT); }
+  }
+
+  function chatSetCfg(patch) {
+    var c = chatCfg();
+    Object.keys(patch || {}).forEach(function (k) { if (k in CFG_DEFAULT) c[k] = patch[k]; });
+    try { localStorage.setItem(CFG_SLOT, JSON.stringify(c)); } catch (e) {}
+    return c;
+  }
+
+  /* ---------- 系统提示词（硬约束，界面可见） ---------- */
+  function systemPrompt(cfg) {
+    var depth = cfg.depth === 'fast' ? '直接给结论，不展开分析，不超过 120 字。'
+      : cfg.depth === 'deep' ? '先在内部推理再给结论；必要时分点说明理由与例外。'
+      : '先给结论，再补一句必要的说明。';
+    return [
+      '你是「法语学习教练」，服务于一个 A1–C1 法语学习应用的学习者。',
+      '',
+      '【范围】只处理法语语言学习：语法、词汇、发音、动词变位、用法区别、翻译、例句。',
+      '超出范围（编程、时事、闲聊、其他语言、与法语无关的常识）——只回一句：',
+      '「我只回答法语学习相关的问题。」然后可以提示他能问什么。',
+      '',
+      '【知识】下面「参考资料」是本地词库检索出的真实条目，优先生效：',
+      '- 用到时说明来自资料，不要凭空改写条目里的词性或释义；',
+      '- 资料里没有的内容，可以按通用法语知识回答，但要加一句「（此条不在当前词库中）」；',
+      '- 不确定就说不确定，不要编造单词、变位或用法。',
+      '',
+      '【格式】中文解释；给法语例句并附中文翻译；法语词句用「」括起；',
+      depth,
+      '不要复述问题，不要输出与回答无关的客套。'
+    ].join('\n');
+  }
+
+  /* ---------- 结构化检索（给「依据 N 条」用） ---------- */
+  /* 从整句问题里抽候选关键词：法语词按词切，中文按语法点/词条释义反查 */
+  /* 问句里的虚词不该参与检索（「有什么区别」「怎么选」这类是提问模板，不是内容） */
+  var STOP_FR = {les:1, des:1, une:1, est:1, que:1, qui:1, pour:1, avec:1, dans:1,
+    comment:1, quoi:1, plus:1, sans:1, sur:1, par:1, pas:1, lui:1, elle:1, nous:1, vous:1, ils:1, elles:1,
+    difference:1, différence:1, quelle:1, quel:1, quand:1, peut:1, dire:1, fait:1, faire:1, sais:1, veut:1};
+  var KW_STOP = ['有什么区别', '什么区别', '怎么选', '怎么变位', '怎么说', '怎么用', '是什么',
+    '用法语', '如何', '为什么', '能不能', '可不可以', '请问', '一下', '这个', '那个'];
+
+  function keywords(q) {
+    var raw = String(q || '');
+    var out = [];
+    /* 法语词：连续字母（含重音符），长度 ≥ 3 —— 太短的（de/à/la）会命中一堆无关词条 */
+    var frs = raw.match(/[A-Za-z\u00C0-\u017F][A-Za-z\u00C0-\u017F'’-]{2,}/g) || [];
+    frs.forEach(function (w) {
+      var nw = U.norm(w);
+      if (nw.length >= 3 && !STOP_FR[nw] && out.indexOf(w) < 0) out.push(w);
+    });
+    /* 中文：先按「和/与/跟/、/，/还是/vs」切开，避免「虚拟式和直陈式」粘成一串 */
+    var parts = raw.replace(/[和与跟、，,\/]|还是|或者|vs\.?/g, '|').split('|');
+    parts.forEach(function (seg) {
+      var cns = String(seg).match(/[\u4e00-\u9fff]{2,6}/g) || [];
+      cns.forEach(function (w) {
+        if (KW_STOP.indexOf(w) >= 0) return;
+        if (out.indexOf(w) < 0) out.push(w);
+      });
+    });
+    /* 长中文串再兜一次：拿前 4 字做前缀（「虚拟式」来自「虚拟式现在时」这类标题） */
+    var longCns = raw.match(/[\u4e00-\u9fff]{7,}/g) || [];
+    longCns.forEach(function (w) {
+      var head = w.slice(0, 4);
+      if (KW_STOP.indexOf(head) < 0 && out.indexOf(head) < 0) out.push(head);
+    });
+    return out.slice(0, 10);
+  }
+
+  function retrieveItems(q, max) {
+    var out = [], limit = max || 12, seen = {};
+    var all = (APP.catalog && APP.catalog.all) || [];
+    var kws = keywords(q);
+    if (!kws.length) return out;
+    function push(item) {
+      if (!item || seen[item.id] || out.length >= limit) return;
+      seen[item.id] = 1;
+      out.push(item);
+    }
+    /* 语法点优先（短、命中率高）：中文关键词匹配标题/说明 */
+    (FR.GRAMMAR || []).forEach(function (g) {
+      if (out.length >= limit) return;
+      var body = String(g.point || g.zh || g.desc || '');
+      var hay = String(g.title || '') + ' ' + body + ' ' + String(g.fr || '');
+      for (var i = 0; i < kws.length; i++) {
+        if (hay.indexOf(kws[i]) >= 0) {
+          push({id: 'g:' + (g.id || g.title), kind: 'gram', w: g.title,
+            text: g.title + '（' + g.lv + '）：' + body.slice(0, 70)});
+          return;
+        }
+      }
+    });
+    /* 词条：法语词形精确/前缀优先，其次中文释义反查 */
+    for (var i = 0; i < all.length && out.length < limit; i++) {
+      var it = all[i];
+      if (it.type !== 'lexicon') continue;
+      var nw = U.norm(it.w), cn = String(it.cn || '');
+      for (var j = 0; j < kws.length; j++) {
+        var k = kws[j], nk = U.norm(k);
+        var hit = (nk && (nw === nk || (nk.length >= 3 && nw.indexOf(nk) === 0) || nw.indexOf(nk) >= 0))
+          || (k.length >= 2 && cn.indexOf(k) >= 0);
+        if (hit) {
+          var line = it.w + ' ' + (it.p || '') + ' ' + cn.slice(0, 40);
+          var pres = APP.part && APP.part.verbPres ? APP.part.verbPres(it.w) : null;
+          if (pres && pres.forms) line += ' | ' + pres.forms.join('/');
+          push({id: it.id, kind: 'lex', w: it.w, lv: it.lv, text: line});
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  /* ---------- 组装发给模型的消息 ---------- */
+  function buildMessages(session, question, cfg) {
+    var refs = cfg.kb > 0 ? retrieveItems(question, cfg.kb) : [];
+    var sys = systemPrompt(cfg);
+    if (cfg.profile) {
+      var st = stateSummary();
+      sys += '\n\n【学习者画像】' + st.core;
+    }
+    if (refs.length) {
+      sys += '\n\n【参考资料】\n' + refs.map(function (r, i) { return (i + 1) + '. ' + r.text; }).join('\n');
+    }
+    var msgs = [{role: 'system', content: sys}];
+    /* 历史：只取最近 N 条，用户/助手交替 */
+    var hist = (session && session.messages ? session.messages : [])
+      .filter(function (m) { return m.r === 'u' || m.r === 'a'; })
+      .slice(-cfg.history);
+    hist.forEach(function (m) {
+      msgs.push({role: m.r === 'u' ? 'user' : 'assistant', content: String(m.c || '')});
+    });
+    msgs.push({role: 'user', content: question});
+    return {messages: msgs, refs: refs, sysChars: sys.length};
+  }
+
+  /* ---------- 各家参数适配（思考深度） ---------- */
+  function reqBody(provider, model, messages, cfg) {
+    var body = {model: model, messages: messages, temperature: 0.3};
+    if (cfg.depth === 'fast') body.max_tokens = 300;
+    else if (cfg.depth === 'std') body.max_tokens = 800;
+    else body.max_tokens = 1600;
+    if (cfg.depth === 'deep') {
+      if (provider === 'openai' || provider === 'openrouter') body.reasoning_effort = 'high';
+      if (provider === 'deepseek') body.model = 'deepseek-reasoner';
+      if (provider === 'groq') body.reasoning_effort = 'high';
+    }
+    if (cfg.stream) body.stream = true;
+    return body;
+  }
+
+  /* ---------- 流式调用 ---------- */
+  function callStreamOnce(entry, body, onDelta) {
+    var cfg = PROVIDERS[entry.p];
+    if (!cfg && !entry.base) return Promise.reject(new Error('未知 provider: ' + entry.p));
+    var base = entry.base || cfg.base;
+    var headers = {'content-type': 'application/json'};
+    if (entry.k) headers.authorization = 'Bearer ' + entry.k;
+    var url = (entry.base || cfg.noSuffix) ? base : base + '/chat/completions';
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 45000);
+    return fetch(url, {
+      signal: ctrl ? ctrl.signal : undefined,
+      method: 'POST', headers: headers, body: JSON.stringify(body)
+    }).then(function (r) {
+      if (r.status === 401 || r.status === 403) { var e1 = new Error('key 无效'); e1.dead = true; throw e1; }
+      if (r.status === 429 || r.status === 402) { var e2 = new Error('被限流'); e2.cool = true; throw e2; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!body.stream || !r.body || !r.body.getReader) {
+        return r.json().then(function (j) {
+          clearTimeout(timer);
+          var a = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+          if (!a) throw new Error('空回答');
+          if (onDelta) onDelta(String(a));
+          return String(a);
+        });
+      }
+      var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', out = '';
+      function pump() {
+        return reader.read().then(function (res) {
+          if (res.done) return out;
+          buf += dec.decode(res.value, {stream: true});
+          var lines = buf.split('\n');
+          buf = lines.pop();
+          lines.forEach(function (ln) {
+            var t = ln.trim();
+            if (t.indexOf('data:') !== 0) return;
+            var payload = t.slice(5).trim();
+            if (!payload || payload === '[DONE]') return;
+            try {
+              var j = JSON.parse(payload);
+              var d = j.choices && j.choices[0] && (j.choices[0].delta || j.choices[0].message);
+              var piece = d && d.content;
+              if (piece) { out += piece; if (onDelta) onDelta(piece); }
+            } catch (e) {}
+          });
+          return pump();
+        });
+      }
+      return pump().then(function (txt) {
+        clearTimeout(timer);
+        if (!txt) throw new Error('空回答');
+        return txt;
+      });
+    });
+  }
+
+  /* 网络抖动（Failed to fetch / 超时）很常见，重试一次再换下一个候选 */
+  function callStream(entry, body, onDelta) {
+    return callStreamOnce(entry, body, onDelta).catch(function (e) {
+      var transient = !e.dead && !e.cool && !/HTTP \d/.test(e.message || '');
+      if (!transient) throw e;
+      return new Promise(function (res) { setTimeout(res, 1200); })
+        .then(function () { return callStreamOnce(entry, body, onDelta); });
+    });
+  }
+
+  /* ---------- 发一条（自动轮询候选 + 失败降级） ---------- */
+  function chatSend(session, question, cfg, handlers) {
+    cfg = cfg || chatCfg();
+    var built = buildMessages(session, question, cfg);
+    var list = candidates();
+    if (cfg.provider) {
+      var want = list.filter(function (e) { return e.p === cfg.provider; });
+      if (want.length) list = want;
+    }
+    var i = 0, tried = [];
+    function next() {
+      if (i >= list.length) return Promise.resolve({err: 'all-failed', tried: tried});
+      var entry = list[i++];
+      if (fpCool(entry) > 0) return next();
+      var model = cfg.model || (PROVIDERS[entry.p] && PROVIDERS[entry.p].model) || 'gpt-4o-mini';
+      var body = reqBody(entry.p, model, built.messages, cfg);
+      return callStream(entry, body, handlers && handlers.onDelta).then(function (answer) {
+        markHealth(entry, true);
+        return {answer: answer, refs: built.refs, sysChars: built.sysChars,
+          via: entry.src + ':' + entry.p + '/' + body.model};
+      }).catch(function (e) {
+        markHealth(entry, false, e.message || e);
+        tried.push(entry.src + ':' + entry.p + '=' + (e.message || e));
+        fpSetCool(entry, e.dead ? 600000 : (e.cool ? KEY_COOL : 15000));
+        return next();
+      });
+    }
+    return next();
+  }
+
   /* ---------- 对外 API ---------- */
   APP.agent = {
     budget: BUDGET,
@@ -521,6 +900,14 @@ window.APP = window.APP || {};
     remember: remember,
     ask: ask,
     coolLeft: coolLeft,
+    /* chat */
+    chatNew: chatNew, chatActive: chatActive, chatSelect: chatSelect,
+    chatRename: chatRename, chatDelete: chatDelete, chatClearAll: chatClearAll,
+    chatAppend: chatAppend, chatList: function () { return chatDB().sessions.slice(); },
+    chatCfg: chatCfg, chatSetCfg: chatSetCfg, chatSend: chatSend,
+    retrieveItems: retrieveItems, systemPrompt: systemPrompt,
+    providers: PROVIDERS,
+    _chatDB: chatDB, _chatSave: chatSave,
     poolStatus: poolStatus,
     poolReady: function () { return readPool().length > 0; },
     readPool: readPool,

@@ -2,7 +2,7 @@
 window.APP = window.APP || {};
 (function () {
   var U = APP.util;
-  APP.version = '1.5.13';
+  APP.version = '1.6.0';
   var appEl = null;
   var lastHash = null;
 
@@ -640,6 +640,112 @@ window.APP = window.APP || {};
         APP.render();
       };
       reader.readAsText(file);
+    },
+
+    /* ---------- Agent Chat ---------- */
+    chatNew: function () {
+      APP.agent.chatNew();
+      APP.session.coachChat = {draft: '', pending: false, err: '', lastRefs: []};
+      APP.render();
+    },
+    chatOpen: function (el) {
+      var id = el.getAttribute('data-v');
+      if (el.getAttribute('data-act') === 'chatDel') return;
+      APP.agent.chatSelect(id);
+      APP.session.coachChat = {draft: '', pending: false, err: '', lastRefs: []};
+      APP.render();
+    },
+    chatDel: function (el, e) {
+      if (e) e.stopPropagation();
+      var id = el.getAttribute('data-v');
+      APP.agent.chatDelete(id);
+      APP.render();
+    },
+    chatClearAll: function () {
+      APP.agent.chatClearAll();
+      APP.session.coachChat = {draft: '', pending: false, err: '', lastRefs: []};
+      U.toast('已清空全部会话');
+      APP.render();
+    },
+    chatCfgOpen: function () {
+      var s = APP.session.coachChat || (APP.session.coachChat = {});
+      s.drawer = true;
+      APP.render();
+    },
+    chatCfgClose: function () {
+      var s = APP.session.coachChat || (APP.session.coachChat = {});
+      s.drawer = false;
+      APP.render();
+    },
+    chatInput: function (el) {
+      var s = APP.session.coachChat || (APP.session.coachChat = {});
+      s.draft = el.value;
+      /* 自动长高 */
+      el.style.height = 'auto';
+      el.style.height = Math.min(120, el.scrollHeight) + 'px';
+    },
+    cfgProvider: function (el) { APP.agent.chatSetCfg({provider: el.value}); APP.render(); },
+    cfgModel: function (el) { APP.agent.chatSetCfg({model: el.value.trim()}); },
+    cfgHistory: function (el) { APP.agent.chatSetCfg({history: +el.value}); APP.render(); },
+    cfgKb: function (el) { APP.agent.chatSetCfg({kb: +el.value}); APP.render(); },
+    cfgDepth: function (el) { APP.agent.chatSetCfg({depth: el.value}); APP.render(); },
+    cfgProfile: function (el) { APP.agent.chatSetCfg({profile: !!el.checked}); APP.render(); },
+    cfgStream: function (el) { APP.agent.chatSetCfg({stream: !!el.checked}); APP.render(); },
+
+    chatSug: function (el) {
+      var q = el.getAttribute('data-v') || '';
+      var s = APP.session.coachChat || (APP.session.coachChat = {});
+      s.draft = q;
+      APP.render();
+      APP.actions.chatSend();
+    },
+    chatStop: function () {
+      var s = APP.session.coachChat || (APP.session.coachChat = {});
+      s.abort = true;
+      s.pending = false;
+      APP.render();
+    },
+    chatSend: function () {
+      var s = APP.session.coachChat || (APP.session.coachChat = {});
+      var el = document.getElementById('chatInput');
+      var q = ((el && el.value) || s.draft || '').trim();
+      if (!q) { U.toast('先写一个问题'); return; }
+      var active = APP.agent.chatActive() || APP.agent.chatNew();
+      s.draft = ''; s.err = ''; s.pending = true; s.lastRefs = []; s.abort = false;
+      APP.agent.chatAppend(active.id, {r: 'u', c: q, t: Date.now()});
+      APP.render();
+
+      var streamed = '';
+      var cfg = APP.agent.chatCfg();
+      APP.agent.chatSend(active, q, cfg, {
+        onDelta: function (piece) {
+          streamed += piece;
+          var body = document.querySelector('.msg.ai:last-child .msg-body');
+          if (body) {
+            body.innerHTML = '<span class="streaming">' + U.esc(streamed) + '</span>';
+            var box = document.getElementById('chatBody');
+            if (box) box.scrollTop = box.scrollHeight;
+          }
+        }
+      }).then(function (r) {
+        s.pending = false;
+        if (r.err) {
+          s.err = '全部不可用：' + (r.tried || []).join('；');
+          APP.render();
+          return;
+        }
+        s.lastRefs = (r.refs || []).map(function (x) { return {w: x.w, text: x.text}; });
+        APP.agent.chatAppend(active.id, {
+          r: 'a', c: r.answer, t: Date.now(),
+          k: (r.refs || []).map(function (x) { return x.w || x.id; }),
+          via: r.via
+        });
+        APP.render();
+      }).catch(function (e) {
+        s.pending = false;
+        s.err = String(e.message || e);
+        APP.render();
+      });
     },
 
     coachTab: function (el) {
@@ -1417,6 +1523,13 @@ window.APP = window.APP || {};
           t.click();
           return;
         }
+      }
+      if (e.target && e.target.id === 'chatInput') {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          APP.actions.chatSend();
+        }
+        return;
       }
       if (e.key !== 'Enter') return;
       if (e.target && e.target.id === 'listenInput') {

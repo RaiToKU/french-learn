@@ -11,7 +11,8 @@ try{
   await wait(900);
   var A=w.APP.agent, B=A.budget;
 
-  chk('coach.render', /学习教练/.test(d.body.textContent), (d.querySelector('h1')||{}).textContent);
+  var body0=(w.document.body.textContent||'');
+  chk('coach.render', /问点法语的事|学习教练|新会话/.test(body0), body0.slice(0,30).replace(/\s+/g,' '));
 
   /* 1) 三块上下文都在预算内，且 text 就是三块拼起来 */
   var ctx=A.context('');
@@ -30,7 +31,8 @@ try{
   if (!w.APP.loader.loaded('A2')) { await w.APP.loader.load(['A2']); }   /* 主动等，别靠 prefetch 的时序 */
   var ctx3=A.context('abandonner');
   chk('retrieval.bounded', ctx3.parts.retrieval.length<=B.retrieval, ctx3.parts.retrieval.length);
-  chk('retrieval.has-hit', /abandonner/.test(ctx3.parts.retrieval), ctx3.parts.retrieval.slice(0,48));
+  var items3=A.retrieveItems('abandonner',6);
+  chk('retrieval.has-hit', items3.some(function(x){return /abandonner/.test(x.text);}), items3.length+'条');
   chk('retrieval.not-whole-lexicon', ctx3.chars<3000, ctx3.chars);
 
   /* 4) 没有 key → 规则决策 */

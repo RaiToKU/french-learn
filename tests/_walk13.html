@@ -66,18 +66,12 @@ try{
   var navLinks=[].slice.call(w.document.querySelectorAll('#tabbar a')).map(function(a){return a.getAttribute('data-tab');});
   chk('nav.coach-is-tab', navLinks.indexOf('#/coach')>=0 && navLinks.length===6, navLinks.join(','));
 
-  w.location.hash='#/coach'; w.APP.render(); await wait(400);
-  var planTxt=(w.document.body.textContent||'');
-  chk('coach.plan-tab', /今天建议/.test(planTxt) && !/保存到本机/.test(planTxt), planTxt.length+'B');
-
-  w.location.hash='#/coach?t=ask'; w.APP.render(); await wait(400);
-  chk('coach.ask-tab', !!w.document.getElementById('agentQ'), '');
-
-  w.location.hash='#/coach?t=cfg'; w.APP.render(); await wait(400);
-  chk('coach.cfg-tab', /保存到本机/.test(w.document.body.textContent||''), '');
-
-  w.location.hash='#/coach?t=mem'; w.APP.render(); await wait(400);
-  chk('coach.mem-tab', /清空记忆/.test(w.document.body.textContent||''), '');
+  w.location.hash='#/coach'; w.APP.render(); await wait(500);
+  chk('coach.sidebar', !!w.document.querySelector('.chat-side'), '');
+  chk('coach.composer', !!w.document.getElementById('chatInput'), '');
+  w.APP.session.coachChat={drawer:true}; w.APP.render(); await wait(400);
+  chk('coach.settings-drawer', /系统提示词/.test(w.document.body.textContent||'') && !!w.document.querySelector('.drawer'), '');
+  w.APP.session.coachChat={drawer:false}; w.APP.render(); await wait(300);
 } catch(e){ log.push('ERR:'+e.message); }
 document.title=log.join(' | ');
 }

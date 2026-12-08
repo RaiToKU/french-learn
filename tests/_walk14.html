@@ -1,0 +1,80 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/coach" style="width:1200px;height:800px;border:0"></iframe>
+<script>
+/* Agent Chat：会话管理 / 提示词约束 / 检索 / 参数适配 / 容量上限 */
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));document.title=log.join(' | ');}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+var started=false;
+function start(){if(started)return;started=true;run();}
+f.addEventListener('load',start);
+if(f.contentDocument&&f.contentDocument.readyState==='complete')start();
+setTimeout(start,2500);
+
+async function run(){
+try{
+  var w=f.contentWindow; await wait(2000);
+  var A=w.APP.agent;
+  A.chatClearAll();
+
+  /* 1) 会话增删改 */
+  var s1=A.chatNew(); await wait(5);
+  A.chatAppend(s1.id,{r:'u',c:'penser à 和 penser de 有什么区别？',t:Date.now()});
+  chk('chat.title-auto', A.chatActive().title.indexOf('penser')>=0, A.chatActive().title);
+  A.chatRename(s1.id,'我的语法问题');
+  chk('chat.rename', A.chatActive().title==='我的语法问题','');
+  var s2=A.chatNew(); await wait(5);
+  chk('chat.two', A.chatList().length===2, A.chatList().length);
+  A.chatSelect(s1.id);
+  chk('chat.select', A.chatActive().id===s1.id,'');
+  A.chatDelete(s2.id);
+  chk('chat.delete', A.chatList().length===1, A.chatList().length);
+
+  /* 2) 容量上限：单条截断 + 会话数上限 */
+  A.chatAppend(s1.id,{r:'u',c:'x'.repeat(5000),t:Date.now()});
+  var last=A.chatActive().messages.slice(-1)[0];
+  chk('chat.truncate', last.c.length<=4004 && last.trunc===true, last.c.length);
+  for(var i=0;i<25;i++) A.chatNew();
+  chk('chat.session-cap', A.chatList().length<=20, A.chatList().length);
+
+  /* 3) 系统提示词约束 */
+  var sp=A.systemPrompt(A.chatCfg());
+  chk('sys.scope', /只处理法语|只回答法语/.test(sp), '');
+  chk('sys.no-fabricate', /不要编造/.test(sp), '');
+  chk('sys.ref-rule', /参考资料/.test(sp), '');
+  chk('sys.depth-fast', /不超过 120 字/.test(A.systemPrompt({depth:'fast'})), '');
+  chk('sys.depth-deep', /推理/.test(A.systemPrompt({depth:'deep'})), '');
+
+  /* 4) 检索：法语词 + 中文 + 虚词过滤 */
+  await w.APP.loader.load(); await wait(600);
+  var r1=A.retrieveItems('penser à 和 penser de 有什么区别？',8);
+  chk('kb.fr-hit', r1.some(function(x){return x.w==='penser';}), r1.length+'条');
+  var r2=A.retrieveItems('虚拟式和直陈式怎么选？',8);
+  chk('kb.cn-hit', r2.some(function(x){return x.kind==='gram';}), r2.length+'条');
+  var r3=A.retrieveItems('de la',8);
+  chk('kb.stopword', r3.length<4, r3.length+'条（虚词不该命中一堆）');
+
+  /* 5) 参数适配：思考深度 */
+  var body1=null, origFetch=w.fetch;
+  w.fetch=function(url,opts){ body1=JSON.parse(opts.body||'{}'); 
+    return Promise.resolve({ok:true,status:200,body:null,json:function(){return Promise.resolve({choices:[{message:{content:'ok'}}]})}}); };
+  A.writePool([{p:'groq',k:'t'}]);
+  await A.chatSend(A.chatActive(),'test',Object.assign(A.chatCfg(),{depth:'fast',stream:false}),{});
+  chk('cfg.fast-tokens', body1 && body1.max_tokens===300, body1&&body1.max_tokens);
+  await A.chatSend(A.chatActive(),'test2',Object.assign(A.chatCfg(),{depth:'deep',stream:false}),{});
+  chk('cfg.deep-reasoning', body1 && (body1.reasoning_effort==='high'||body1.max_tokens===1600), JSON.stringify({r:body1.reasoning_effort,m:body1.max_tokens}));
+  chk('cfg.sys-sent', body1 && body1.messages[0].role==='system' && body1.messages[0].content.length>300, body1&&body1.messages[0].content.length);
+  w.fetch=origFetch;
+  A.writePool([]);
+
+  /* 6) 界面结构 */
+  w.APP.render(); await wait(400);
+  var txt=w.document.body.textContent||'';
+  chk('ui.sidebar', /新会话/.test(txt) && !!w.document.querySelector('.chat-side'),'');
+  chk('ui.panel', !!w.document.querySelector('.chat-panel'),'');
+  chk('ui.composer', !!w.document.getElementById('chatInput'),'');
+  A.chatClearAll();
+}catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+}
+</script></body></html>
