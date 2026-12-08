@@ -599,7 +599,7 @@ table.conj td:first-child{font-family:var(--font);font-weight:700;color:var(--in
 /* ===================== 底部 / 侧边导航 ===================== */
 .tabbar{
   position:fixed;left:0;right:0;bottom:0;z-index:60;
-  display:grid;grid-template-columns:repeat(5,1fr);
+  display:grid;grid-template-columns:repeat(6,1fr);
   background:var(--card);border-top:2px solid var(--ink);
   padding-bottom:env(safe-area-inset-bottom, 0px);
 }

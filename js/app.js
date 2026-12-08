@@ -2,7 +2,7 @@
 window.APP = window.APP || {};
 (function () {
   var U = APP.util;
-  APP.version = '1.5.11';
+  APP.version = '1.5.12';
   var appEl = null;
   var lastHash = null;
 
@@ -394,7 +394,7 @@ window.APP = window.APP || {};
 
   var TAB_OF = {
     home: '#/home',
-    coach: '#/me',
+    coach: '#/coach',
     'lib-lexicon': '#/lib', 'lib-frames': '#/lib', 'lib-grammar': '#/lib', 'lib-verbs': '#/lib', 'lib-reading': '#/lib', read: '#/lib',
     scenes: '#/lib', scene: '#/lib',
     games: '#/games', match: '#/games', sprint: '#/games', audio: '#/games', build: '#/games', listen: '#/games', quiz: '#/games',

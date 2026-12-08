@@ -63,6 +63,9 @@ try{
   w.location.hash='#/me'; w.APP.render(); await wait(500);
   var meTxt=(w.document.body.textContent||'');
   chk('settings.pool-panel', /学习教练/.test(meTxt) && /保存到本机/.test(meTxt), meTxt.length+'B');
+  /* 教练是一级导航（独立 tab），配置仍在「我的」 */
+  var navLinks=[].slice.call(w.document.querySelectorAll('#tabbar a')).map(function(a){return a.getAttribute('data-tab');});
+  chk('nav.coach-is-tab', navLinks.indexOf('#/coach')>=0 && navLinks.length===6, navLinks.join(','));
   w.location.hash='#/coach'; w.APP.render(); await wait(400);
   var coachTxt=(w.document.body.textContent||'');
   chk('coach.no-config', /问一句/.test(coachTxt) && !/保存到本机/.test(coachTxt), coachTxt.length+'B');
