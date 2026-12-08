@@ -39,6 +39,7 @@ window.APP = window.APP || {};
       cards: {}, stars: {}, days: {}, settings: {rate: 1, hideCn: false, level: 'ALL', count: 10, conjTenses: ['pres']}, created: Date.now(),
       xp: 0,
       totals: {reviews: 0, correct: 0, games: 0, maxCombo: 0, grammarCorrect: 0},
+      agent: {facts: [], trace: []},   /* 学习教练的记忆：关注点 + 最近动作（跟备份一起走） */
       best: {match: 0, sprint: 0, audio: 0, build: 0, listen: 0, quiz: 0},
       claims: {}, scenesSeen: {}, lastBackupAt: 0
     };
@@ -59,6 +60,7 @@ window.APP = window.APP || {};
       created: o.created || b.created,
       xp: typeof o.xp === 'number' ? o.xp : b.xp,
       totals: Object.assign(b.totals, o.totals || {}),
+      agent: o.agent || b.agent,
       best: Object.assign(b.best, o.best || {}),
       claims: o.claims || {},
       scenesSeen: o.scenesSeen || {},

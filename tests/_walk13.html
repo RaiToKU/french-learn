@@ -1,0 +1,69 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/coach" style="width:520px;height:900px;border:0"></iframe>
+<script>
+/* key 池纯本地：解析/存储/导入导出/轮询/冷却/降级 */
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));document.title=log.join(' | ');}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+var started=false;
+function start(){ if(started) return; started=true; run(); }
+f.addEventListener('load', start);
+if (f.contentDocument && f.contentDocument.readyState === 'complete') start();
+setTimeout(start, 2500);
+
+async function run(){
+try{
+  var w=f.contentWindow;
+  await wait(900);
+  var A=w.APP.agent;
+  A._resetPool();
+
+  /* 1) 解析：两种格式都认，坏行要报出来 */
+  var p1=A.parsePoolText('groq:gsk_aaa\ngemini: AIza_bbb\n# 注释行\n坏行没有分隔符');
+  chk('parse.lines', p1.list.length===2 && p1.list[0].p==='groq' && p1.list[1].k==='AIza_bbb', JSON.stringify(p1.list));
+  chk('parse.bad-line', p1.bad.length===1, JSON.stringify(p1.bad));
+  var p2=A.parsePoolText('[{"p":"openrouter","k":"sk-or-ccc"}]');
+  chk('parse.json', p2.list.length===1 && p2.list[0].p==='openrouter', JSON.stringify(p2.list));
+  var p3=A.parsePoolText('{坏的 json');
+  chk('parse.broken-json', p3.list.length===0 && p3.bad.length===1, JSON.stringify(p3.bad));
+
+  /* 2) 存储：localStorage 独立键，不进 store、不进备份 */
+  var r=A.writePool([{p:'groq',k:'gsk_local_1'},{p:'gemini',k:'AIza_local_2'}]);
+  chk('pool.saved', r.ok && r.n===2, JSON.stringify(r));
+  chk('pool.in-localstorage', !!w.localStorage.getItem('frlearn.agent.pool'), '');
+  chk('pool.not-in-store', JSON.stringify(w.APP.store.data).indexOf('gsk_local_1')<0, '');
+  var payload=w.APP.store.exportPayload ? JSON.stringify(w.APP.store.exportPayload()) : JSON.stringify(w.APP.store.data);
+  chk('pool.not-in-backup', payload.indexOf('gsk_local_1')<0, payload.length+'B');
+  chk('pool.export-text', A.poolText().split('\n').length===2 && A.poolText().indexOf('groq:gsk_local_1')===0,
+    A.poolText().replace(/\n/g, ' / '));
+
+  /* 3) 轮询：401 换下一个，冷却记下来 */
+  var calls=[], orig=w.fetch;
+  w.fetch=function(url,opts){
+    calls.push({url:url, body:(opts&&opts.body)||''});
+    if(calls.length===1) return Promise.resolve({ok:false,status:401,json:function(){return Promise.resolve({})}});
+    return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve({choices:[{message:{content:'答案'}}]})}});
+  };
+  var res=await A.ask('local pool 轮询测试 ' + Date.now());
+  chk('pool.rotate', res.a==='答案' && /gemini/.test(res.via||''), res.via);
+  chk('pool.dead-cooled', A.poolStatus().some(function(x){return x.cool>0;}), JSON.stringify(A.poolStatus().map(function(x){return x.p+':'+x.cool;})));
+  chk('pool.ctx-in-prompt', /状态：/.test(calls[0].body) && calls[0].body.length<3000, calls[0].body.length);
+
+  /* 4) 全挂兜底 */
+  w.fetch=function(){return Promise.resolve({ok:false,status:500,json:function(){return Promise.resolve({})}})};
+  var r3=await A.ask('全挂测试 ' + Date.now());
+  chk('pool.all-failed', r3.err==='all-failed' && (r3.tried||[]).length>=1, JSON.stringify(r3.tried||[]).slice(0,70));
+
+  /* 5) 清空后不留痕 */
+  A._resetPool();
+  chk('pool.cleared', !w.localStorage.getItem('frlearn.agent.pool'), A.readPool().length);
+
+  /* 6) 面板能渲染 */
+  w.fetch=orig;
+  w.APP.render(); await wait(400);
+  var txt=(w.document.body.textContent||'');
+  chk('coach.pool-panel', /Key 池（只存本机）/.test(txt) && /保存到本机/.test(txt), txt.length+'B');
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+}
+</script></body></html>

@@ -2,7 +2,7 @@
 window.APP = window.APP || {};
 (function () {
   var U = APP.util;
-  APP.version = '1.5.7';
+  APP.version = '1.5.10';
   var appEl = null;
   var lastHash = null;
 
@@ -383,12 +383,14 @@ window.APP = window.APP || {};
     if (h === '#/train/mix') return {v: 'mix'};
     if (h === '#/train') return {v: 'games'};
     if (h === '#/review') return {v: 'review'};
+    if (h === '#/coach') return {v: 'coach'};
     if (h === '#/me') return {v: 'me'};
     return {v: 'home'};
   }
 
   var TAB_OF = {
     home: '#/home',
+    coach: '#/me',
     'lib-lexicon': '#/lib', 'lib-frames': '#/lib', 'lib-grammar': '#/lib', 'lib-verbs': '#/lib', 'lib-reading': '#/lib', read: '#/lib',
     scenes: '#/lib', scene: '#/lib',
     games: '#/games', match: '#/games', sprint: '#/games', audio: '#/games', build: '#/games', listen: '#/games', quiz: '#/games',
@@ -535,6 +537,130 @@ window.APP = window.APP || {};
       APP.render();
       APP.loader.loadExt().then(function () { rebuildCatalog(); APP.render(); }).catch(function () { APP.render(); });
     },
+    /* ---------- 学习教练（纯前端小 agent：规则决策 / 可选模型决策） ---------- */
+    agentGo: function () {
+      var s = APP.session.coach;
+      var plan = s && s.plan;
+      if (!plan) return;
+      APP.agent.exec(plan);
+      APP.render();
+    },
+    agentNext: function () {
+      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
+      s.offset = (s.offset || 0) + 1;
+      s.busy = true;
+      APP.render();
+      APP.agent.decide('', s.offset).then(function (p) {
+        s.plan = p;
+        s.busy = false;
+        APP.render();
+      }).catch(function () {
+        s.plan = APP.agent.validate(APP.agent.rulePlan(APP.agent.context(''), s.offset));
+        s.busy = false;
+        APP.render();
+      });
+    },
+    agentAsk: function () {
+      var el = document.getElementById('agentQ');
+      var q = ((el && el.value) || '').trim();
+      if (!q) { U.toast('先写一个问题'); return; }
+      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
+      s.qa = {q: q, a: '', err: '', wait: 0, busy: true};
+      APP.render();
+      APP.agent.ask(q).then(function (r) {
+        s.qa.busy = false;
+        if (r.err === 'cool') { s.qa.err = 'cool'; s.qa.wait = r.wait; }
+        else if (r.err) { s.qa.err = r.err; }
+        else { s.qa.a = r.a; s.qa.cached = !!r.cached; s.qa.ctxChars = r.ctxChars; }
+        APP.render();
+      });
+    },
+
+    /* ---------- key 池：纯本地（localStorage，不进 store/备份/仓库） ---------- */
+    poolSave: function () {
+      var el = document.getElementById('poolText');
+      var txt = (el && el.value) || '';
+      var p = APP.agent.parsePoolText(txt);
+      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
+      if (!p.list.length) {
+        s.poolMsg = p.bad.length ? p.bad.join('；') : '没解析出任何条目';
+        s.poolErr = true;
+        APP.render();
+        return;
+      }
+      var merged = APP.agent.readPool().concat(p.list);
+      var r = APP.agent.writePool(merged);
+      s.poolMsg = r.ok ? ('已存到本机，共 ' + r.n + ' 个 key' + (p.bad.length ? '；' + p.bad.join('；') : '')) : r.err;
+      s.poolErr = !r.ok;
+      APP.render();
+    },
+    poolClear: function () {
+      APP.agent._resetPool();
+      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
+      s.poolMsg = '已清空本机的 key 池';
+      s.poolErr = false;
+      APP.render();
+    },
+    poolExport: function () {
+      var txt = APP.agent.poolText();
+      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
+      if (!txt) { s.poolMsg = '池子是空的，没什么可导出'; s.poolErr = true; APP.render(); return; }
+      var blob = new Blob([txt], {type: 'text/plain'});
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'agent-keys.txt';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      s.poolMsg = '已导出（明文！自己收好，别提交）';
+      s.poolErr = false;
+      APP.render();
+    },
+    poolImport: function () {
+      var el = document.querySelector('[data-input="poolFile"]');
+      if (el) el.click();
+    },
+    poolFile: function (el) {
+      var file = el.files && el.files[0];
+      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var p = APP.agent.parsePoolText(reader.result);
+        if (!p.list.length) {
+          s.poolMsg = p.bad.length ? p.bad.join('；') : '文件里没解析出条目';
+          s.poolErr = true;
+          APP.render();
+          return;
+        }
+        var r = APP.agent.writePool(APP.agent.readPool().concat(p.list));
+        s.poolMsg = r.ok ? ('已导入 ' + p.list.length + ' 个，共 ' + r.n + ' 个') : r.err;
+        s.poolErr = !r.ok;
+        el.value = '';
+        APP.render();
+      };
+      reader.readAsText(file);
+    },
+
+    agentSaveKey: function () {
+      var el = document.getElementById('agentKey');
+      APP.agent.setKey(((el && el.value) || '').trim());
+      APP.session.coach = {plan: null, offset: 0};
+      U.toast(APP.agent.mode() === 'llm' ? '已保存 key：改用模型决策（失败会回退规则）' : 'key 为空：继续用规则决策');
+      APP.render();
+    },
+    agentClearKey: function () {
+      APP.agent.setKey('');
+      APP.session.coach = {plan: null, offset: 0};
+      U.toast('已清掉 key：回到规则决策，不再联网');
+      APP.render();
+    },
+    agentForget: function () {
+      APP.agent.reset();
+      APP.session.coach = {plan: null, offset: 0};
+      U.toast('教练的记忆已清空');
+      APP.render();
+    },
+
     lexSearch: function (el) {
       APP.ui.lexQuery = el.value;
       APP.ui.lexLimit = 60;

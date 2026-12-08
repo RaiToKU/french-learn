@@ -13,3 +13,10 @@ css/_*.css
 # Python 字节码
 __pycache__/
 *.pyc
+
+# key 池：一律不入库（key 只存浏览器 localStorage，配置文件也只在本地）
+agent-keys.json
+my-keys.json
+agent-keys.txt
+data/agent-keys.js
+data/agent-keys.key.js

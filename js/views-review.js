@@ -160,6 +160,14 @@ window.APP = window.APP || {};
         }).join('') +
         '</div></section>' +
 
+        '<section class="section"><div class="section-head"><h2>学习教练</h2>' +
+        '<span class="muted small">纯前端小 agent</span></div><div class="card">' +
+        '<p class="small">看你的复习队列、掌握度和最近动作，挑一件现在最该做的事。' +
+        '决策前先把上下文按预算裁好（状态 / 记忆 / 本地检索三块），词表不进上下文；' +
+        '没填 key 时用规则决策，完全不联网。</p>' +
+        '<div class="row wrap gap8" style="margin-top:10px"><a class="btn primary" href="#/coach">打开学习教练</a></div>' +
+        '</div></section>' +
+
         '<section class="section"><div class="section-head"><h2>数据与备份</h2>' +
         '<span class="muted small">存本机，可导出带走</span></div><div class="card">' +
         (APP.store.storageOK

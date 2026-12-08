@@ -1,0 +1,73 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head><body>
+<iframe id="f" src="../index.html#/coach" style="width:520px;height:900px;border:0"></iframe>
+<script>
+/* 学习教练（纯前端小 agent）：上下文预算 / 裁剪 / 决策 / 动作白名单 / 记忆上限 */
+var f=document.getElementById('f'), log=[];
+function chk(n,ok,x){log.push(n+':'+(ok?'ok':'FAIL')+(x!==undefined?'('+x+')':''));}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
+f.onload=async function(){
+try{
+  var w=f.contentWindow, d=f.contentDocument;
+  await wait(900);
+  var A=w.APP.agent, B=A.budget;
+
+  chk('coach.render', /学习教练/.test(d.body.textContent), (d.querySelector('h1')||{}).textContent);
+
+  /* 1) 三块上下文都在预算内，且 text 就是三块拼起来 */
+  var ctx=A.context('');
+  chk('ctx.within-budget',
+    ctx.parts.state.length<=B.state && ctx.parts.memory.length<=B.memory && ctx.parts.retrieval.length<=B.retrieval,
+    ctx.parts.state.length+'/'+ctx.parts.memory.length+'/'+ctx.parts.retrieval.length);
+  chk('ctx.chars-consistent', ctx.chars===ctx.text.length, ctx.chars+'/'+ctx.text.length);
+
+  /* 2) 记忆上限：塞 60 条只留 20，且 memory 块仍不超预算 */
+  for(var i=0;i<60;i++) A.remember('stress:'+i, 'value-'+i);
+  chk('mem.facts-capped', A.facts().length<=20, A.facts().length);
+  var ctx2=A.context('');
+  chk('mem.within-budget', ctx2.parts.memory.length<=B.memory, ctx2.parts.memory.length);
+
+  /* 3) 检索：只喂命中的几条，不把词表塞进去（等 A2 载入，否则 abandonner 不在已载入级别里） */
+  if (!w.APP.loader.loaded('A2')) { await w.APP.loader.load(['A2']); }   /* 主动等，别靠 prefetch 的时序 */
+  var ctx3=A.context('abandonner');
+  chk('retrieval.bounded', ctx3.parts.retrieval.length<=B.retrieval, ctx3.parts.retrieval.length);
+  chk('retrieval.has-hit', /abandonner/.test(ctx3.parts.retrieval), ctx3.parts.retrieval.slice(0,48));
+  chk('retrieval.not-whole-lexicon', ctx3.chars<3000, ctx3.chars);
+
+  /* 4) 没有 key → 规则决策 */
+  chk('mode.rule', A.mode()==='rule', A.mode());
+  var plan=await A.decide('', 0);
+  chk('plan.valid', !!plan && !!A.validate(plan), JSON.stringify(plan).slice(0,64));
+  chk('plan.src-rule', /^rule:/.test(plan.src||''), plan.src);
+  chk('plan.has-why', !!(plan.why||'').length, (plan.why||'').slice(0,24));
+
+  /* 5) 动作白名单：非法一律拒绝 */
+  chk('validate.reject',
+    A.validate({act:'rm -rf'})===null && A.validate(null)===null &&
+    A.validate({act:'review.start', args:'x'})===null && A.validate({act:123})===null);
+
+  /* 6) 轨迹上限：连续 35 次动作只留 30 */
+  for(var j=0;j<35;j++) A.exec({act:'word.show', args:{q:'aller'}, why:'t'+j, src:'test'});
+  chk('trace.capped', A.trace().length<=30, A.trace().length);
+
+  /* 7) 换一个建议：能给出新 plan，且不崩 */
+  w.location.hash='#/coach'; await wait(400);
+  w.APP.actions.agentNext();
+  await wait(800);
+  var s=w.APP.session.coach;
+  chk('next.plan', !!(s && s.plan && A.validate(s.plan)), s && JSON.stringify(s.plan).slice(0,48));
+  chk('next.not-busy', s && s.busy===false, s && s.busy);
+
+  /* 8) 裁剪逻辑真的生效：把三块预算临时压到 40 字，结果仍不能超 */
+  A.budget.state = 40; A.budget.memory = 40; A.budget.retrieval = 40;
+  var ctxT = A.context('abandonner');
+  chk('ctx.clips-hard',
+    ctxT.parts.state.length<=40 && ctxT.parts.memory.length<=40 && ctxT.parts.retrieval.length<=40,
+    ctxT.parts.state.length+'/'+ctxT.parts.memory.length+'/'+ctxT.parts.retrieval.length);
+  A.budget.state = 700; A.budget.memory = 500; A.budget.retrieval = 900;
+
+  /* 9) 记忆落在 store 里（会随备份带走） */
+  chk('mem.persisted', !!(w.APP.store.data.agent && w.APP.store.data.agent.facts.length), JSON.stringify(w.APP.store.data.agent&&w.APP.store.data.agent.trace.length));
+} catch(e){ log.push('ERR:'+e.message); }
+document.title=log.join(' | ');
+};
+</script></body></html>
