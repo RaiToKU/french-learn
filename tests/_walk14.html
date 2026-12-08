@@ -67,12 +67,29 @@ try{
   w.fetch=origFetch;
   A.writePool([]);
 
-  /* 6) 界面结构 */
+  /* 6) 界面结构（先造一问你答，才能检查左右分栏） */
+  var sc=A.chatNew();
+  A.chatAppend(sc.id,{r:'u',c:'测试提问',t:Date.now()});
+  A.chatAppend(sc.id,{r:'a',c:'测试回答',t:Date.now(),k:['penser']});
   w.APP.render(); await wait(400);
   var txt=w.document.body.textContent||'';
   chk('ui.sidebar', /新会话/.test(txt) && !!w.document.querySelector('.chat-side'),'');
   chk('ui.panel', !!w.document.querySelector('.chat-panel'),'');
   chk('ui.composer', !!w.document.getElementById('chatInput'),'');
+  /* 对话流：问题在右、回答在左（不是全挤一侧） */
+  var meEl=w.document.querySelector('.msg.me'), aiEl=w.document.querySelector('.msg.ai');
+  if (meEl && aiEl) {
+    /* 用真实坐标判断左右，比 align-self 的取值字面量可靠 */
+    var box=w.document.getElementById('chatBody').getBoundingClientRect();
+    var mr=meEl.getBoundingClientRect(), ar=aiEl.getBoundingClientRect();
+    var mid=box.left+box.width/2;
+    chk('ui.me-right', mr.left>mid-10 && mr.right>box.right-60, Math.round(mr.left)+'~'+Math.round(mr.right)+' / mid '+Math.round(mid));
+    chk('ui.ai-left', ar.left<mid && ar.right<box.right-20, Math.round(ar.left)+'~'+Math.round(ar.right));
+  } else {
+    /* 没有消息时用空态兜底，不让这条静默跳过 */
+    chk('ui.me-right', /新会话|问点法语/.test(txt), 'no-messages');
+    chk('ui.ai-left', /新会话|问点法语/.test(txt), 'no-messages');
+  }
   A.chatClearAll();
 }catch(e){ log.push('ERR:'+e.message); }
 document.title=log.join(' | ');

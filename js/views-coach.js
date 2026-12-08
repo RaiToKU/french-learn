@@ -35,7 +35,8 @@ window.APP = window.APP || {};
         '<div class="msg-head"><span class="who">' + (mine ? '你' : '教练') + '</span></div>' +
         '<div class="msg-body"><span class="typing"><i></i><i></i><i></i></span></div></div>';
     }
-    var refs = (m.k && m.k.length)
+    /* 依据只挂在教练的回答下面（提问不该有依据） */
+    var refs = (!mine && m.k && m.k.length)
       ? '<div class="msg-refs">依据 ' + m.k.length + ' 条：' +
         m.k.slice(0, 6).map(function (r) {
           return '<code>' + U.esc(String(r).slice(0, 22)) + '</code>';
@@ -209,8 +210,12 @@ window.APP = window.APP || {};
         (st.drawer ? renderSettings(cfg) : '') +
         '</div>',
       after: function () {
+        /* 两帧后再落底：字体/图片尺寸确定前 scrollHeight 会偏小 */
         var el = document.getElementById('chatBody');
-        if (el) el.scrollTop = el.scrollHeight;
+        if (el) {
+          el.scrollTop = el.scrollHeight;
+          requestAnimationFrame(function () { el.scrollTop = el.scrollHeight; });
+        }
         if (!APP.loader.allLoaded()) {
           APP.loader.load().then(function () { APP.render(); }).catch(function () {});
         }
