@@ -58,17 +58,26 @@ try{
   A._resetPool();
   chk('pool.cleared', !w.localStorage.getItem('frlearn.agent.pool'), A.readPool().length);
 
-  /* 6) 配置面板在「我的」页的设置区（不在教练页） */
+  /* 6) 教练是自包含模块：自己的 tab + 自己的子页（含配置），「我的」页不再有配置 */
   w.fetch=orig;
   w.location.hash='#/me'; w.APP.render(); await wait(500);
   var meTxt=(w.document.body.textContent||'');
-  chk('settings.pool-panel', /学习教练/.test(meTxt) && /保存到本机/.test(meTxt), meTxt.length+'B');
-  /* 教练是一级导航（独立 tab），配置仍在「我的」 */
+  chk('me.no-config', !/保存到本机/.test(meTxt) && /学习教练/.test(meTxt), meTxt.length+'B');
   var navLinks=[].slice.call(w.document.querySelectorAll('#tabbar a')).map(function(a){return a.getAttribute('data-tab');});
   chk('nav.coach-is-tab', navLinks.indexOf('#/coach')>=0 && navLinks.length===6, navLinks.join(','));
+
   w.location.hash='#/coach'; w.APP.render(); await wait(400);
-  var coachTxt=(w.document.body.textContent||'');
-  chk('coach.no-config', /问一句/.test(coachTxt) && !/保存到本机/.test(coachTxt), coachTxt.length+'B');
+  var planTxt=(w.document.body.textContent||'');
+  chk('coach.plan-tab', /今天建议/.test(planTxt) && !/保存到本机/.test(planTxt), planTxt.length+'B');
+
+  w.location.hash='#/coach?t=ask'; w.APP.render(); await wait(400);
+  chk('coach.ask-tab', !!w.document.getElementById('agentQ'), '');
+
+  w.location.hash='#/coach?t=cfg'; w.APP.render(); await wait(400);
+  chk('coach.cfg-tab', /保存到本机/.test(w.document.body.textContent||''), '');
+
+  w.location.hash='#/coach?t=mem'; w.APP.render(); await wait(400);
+  chk('coach.mem-tab', /清空记忆/.test(w.document.body.textContent||''), '');
 } catch(e){ log.push('ERR:'+e.message); }
 document.title=log.join(' | ');
 }

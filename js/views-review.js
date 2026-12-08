@@ -161,15 +161,14 @@ window.APP = window.APP || {};
         }).join('') +
         '</div></section>' +
 
-        (s.coach !== false
-          ? '<section class="section"><div class="section-head"><h2>学习教练</h2>' +
-            '<span class="muted small">' + (APP.agent.poolReady() ? APP.agent.readPool().length + ' 个 key' : '免 key 公共层') +
-            '</span></div><div class="card">' +
-            '<p class="small">看你的复习队列、掌握度和最近动作，挑一件现在最该做的事；也能直接问法语问题。' +
-            'key 池在下面的「设置 → 学习教练」里维护。</p>' +
-            '<div class="row wrap gap8" style="margin-top:10px"><a class="btn primary" href="#/coach">打开学习教练</a></div>' +
-            '</div></section>'
-          : '') +
+        /* 教练是独立模块（导航里有自己的 tab），这里只留一行指路，不重复配置 */
+        '<section class="section"><div class="section-head"><h2>学习教练</h2>' +
+        '<span class="muted small">独立模块</span></div><div class="card">' +
+        '<p class="small">看状态挑任务、问法语问题、维护 key 池都在它自己的页面里：' +
+        (APP.agent.poolReady() ? APP.agent.readPool().length + ' 个 key 已配置' : '当前用免 key 公共层') + '。</p>' +
+        '<div class="row wrap gap8" style="margin-top:10px"><a class="btn" href="#/coach">打开教练</a>' +
+        '<a class="btn" href="#/coach?t=cfg">配置</a></div>' +
+        '</div></section>' +
 
         '<section class="section"><div class="section-head"><h2>数据与备份</h2>' +
         '<span class="muted small">存本机，可导出带走</span></div><div class="card">' +
@@ -204,38 +203,6 @@ window.APP = window.APP || {};
         '<label class="row between" style="cursor:pointer"><span class="small">情景对话默认隐藏中文</span>' +
         '<input type="checkbox" data-input="toggleHideCn" ' + (s.hideCn ? 'checked' : '') + ' style="width:18px;height:18px"></label>' +
         '<p class="muted small" style="margin:8px 0 0">语音：' + (APP.speech.supported ? (APP.speech.voiceName() || '系统默认法语语音') : '不支持') + '</p>' +
-        '</div></section>' +
-
-        /* 学习教练的配置都放这里：key 池只存本机，不进备份、不进仓库 */
-        '<section class="section"><div class="section-head"><h2>学习教练</h2>' +
-        '<span class="muted small">' + (APP.agent.poolReady() ? APP.agent.readPool().length + ' 个 key' : '未配置') +
-        '</span></div><div class="card">' +
-        '<p class="small muted">粘贴免费 key（每行 <code>groq:gsk_xxx</code>，或直接粘 JSON 数组）。' +
-        '只存在这个浏览器里 —— 不上传、不进备份、不进仓库；换设备用「导出」搬过去。' +
-        '轮询顺序：池子 → 免 key 公共层 → 规则决策。</p>' +
-        '<textarea class="input" id="poolText" rows="3" ' +
-        'placeholder="groq:gsk_xxx&#10;gemini:AIza_xxx" ' +
-        'style="margin-top:8px;font-family:var(--mono,monospace);font-size:12px"></textarea>' +
-        (poolMsg ? '<p class="small" style="margin-top:6px;color:' + (poolErr ? 'var(--red)' : 'var(--accent)') + '">' +
-          U.esc(poolMsg) + '</p>' : '') +
-        '<div class="row wrap gap8" style="margin-top:8px">' +
-        '<button class="btn btn-sm primary" data-act="poolSave">保存到本机</button>' +
-        '<button class="btn btn-sm" data-act="poolImport">导入文件</button>' +
-        '<button class="btn btn-sm" data-act="poolExport">导出</button>' +
-        '<button class="btn btn-sm danger" data-act="poolClear">清空</button>' +
-        '<input type="file" accept=".json,.txt,application/json,text/plain" data-input="poolFile" style="display:none">' +
-        '</div>' +
-        (APP.agent.poolStatus().length > 1 ? '<div class="divider"></div>' + APP.agent.poolStatus().map(function (x) {
-          var tone = x.cool > 0 ? 'var(--accent)' : (x.fail > x.ok ? 'var(--red)' : 'var(--muted)');
-          return '<div class="row between" style="margin-top:6px;font-size:12px">' +
-            '<span><b>' + U.esc(x.p) + '</b> <span class="muted">' + U.esc(x.src) + ' ' + U.esc(x.masked) + '</span></span>' +
-            '<span style="color:' + tone + '">' +
-            (x.cool > 0 ? ('冷却 ' + Math.ceil(x.cool / 1000) + 's') : (x.err ? U.esc(x.err) : '可用')) +
-            ' · ' + x.ok + '✓/' + x.fail + '✗</span></div>';
-        }).join('') : '<p class="small muted" style="margin-top:8px">还没配 key，问答会走免 key 公共层（每 IP 每 45 秒一次）。</p>') +
-        '<div class="divider"></div>' +
-        '<label class="row between" style="cursor:pointer"><span class="small">显示「学习教练」入口</span>' +
-        '<input type="checkbox" data-input="toggleCoach" ' + (s.coach !== false ? 'checked' : '') + ' style="width:18px;height:18px"></label>' +
         '</div></section>' +
 
         '<section class="section"><div class="section-head"><h2>关于</h2></div><div class="card"><p class="small">' +

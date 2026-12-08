@@ -2,7 +2,7 @@
 window.APP = window.APP || {};
 (function () {
   var U = APP.util;
-  APP.version = '1.5.12';
+  APP.version = '1.5.13';
   var appEl = null;
   var lastHash = null;
 
@@ -360,7 +360,8 @@ window.APP = window.APP || {};
   }
 
   function parse() {
-    var h = (location.hash || '#/home').split('?')[0];
+    var raw = location.hash || '#/home';
+    var h = raw.split('?')[0];
     var m;
     h = h.replace(/^#\/core\//, '#/lib/');
     if (h === '' || h === '#/' || h === '#/home') return {v: 'home'};
@@ -639,6 +640,12 @@ window.APP = window.APP || {};
         APP.render();
       };
       reader.readAsText(file);
+    },
+
+    coachTab: function (el) {
+      var t = el.getAttribute('data-v') || 'plan';
+      location.hash = '#/coach' + (t === 'plan' ? '' : '?t=' + t);
+      APP.render();
     },
 
     toggleCoach: function (el) {
