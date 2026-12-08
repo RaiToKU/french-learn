@@ -22,7 +22,7 @@ CHROME=/path/to/chrome bash tests/run.sh
 | `_walk8.html` | 扩展词加进复习队列后，复习卡片正常渲染（无 undefined） |
 | `_walk9.html` | 扩展词表载入失败 → chip 变「重试」→ 点击恢复 |
 | `_walk10.html` | 计数不闪烁 / 词频按需加载 / 扩展 chip 单次下载 / 扩展卡校验与幽灵卡清理 |
-| `_walk13.html` | key 池（纯本地）：两种格式解析、坏行报错、localStorage 存储、不进 store/备份、导出、401 轮换、冷却、上下文进 prompt、全挂兜底 |
+| `_walk13.html` | key 池（纯本地）：两种格式解析、坏行报错、localStorage 存储、不进 store/备份、导出、401 轮换、冷却、上下文进 prompt、全挂兜底、配置在设置页 |
 | `_walk12.html` | 学习教练：上下文预算与硬裁剪 / facts 与 trace 上限 / 动作白名单 / 无 key 降级 |
 | `_walk11.html` | 复习评分计入今日「答对」任务 / 扩展卡暂缓提示与重试 / 同形词性合并 / 无人称命令式 / 归一化缓存 |
 

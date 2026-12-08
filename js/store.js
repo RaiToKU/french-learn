@@ -36,7 +36,7 @@ window.APP = window.APP || {};
 
   function blank() {
     return {
-      cards: {}, stars: {}, days: {}, settings: {rate: 1, hideCn: false, level: 'ALL', count: 10, conjTenses: ['pres']}, created: Date.now(),
+      cards: {}, stars: {}, days: {}, settings: {rate: 1, hideCn: false, level: 'ALL', count: 10, conjTenses: ['pres'], coach: true}, created: Date.now(),
       xp: 0,
       totals: {reviews: 0, correct: 0, games: 0, maxCombo: 0, grammarCorrect: 0},
       agent: {facts: [], trace: []},   /* 学习教练的记忆：关注点 + 最近动作（跟备份一起走） */

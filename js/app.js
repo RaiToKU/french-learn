@@ -2,7 +2,7 @@
 window.APP = window.APP || {};
 (function () {
   var U = APP.util;
-  APP.version = '1.5.10';
+  APP.version = '1.5.11';
   var appEl = null;
   var lastHash = null;
 
@@ -383,7 +383,11 @@ window.APP = window.APP || {};
     if (h === '#/train/mix') return {v: 'mix'};
     if (h === '#/train') return {v: 'games'};
     if (h === '#/review') return {v: 'review'};
-    if (h === '#/coach') return {v: 'coach'};
+    if (h === '#/coach') {
+      /* 关掉入口开关后：直接回首页（配置在「我的 → 设置」里仍可打开） */
+      var st = APP.store.settings();
+      return (st && st.coach === false) ? {v: 'home'} : {v: 'coach'};
+    }
     if (h === '#/me') return {v: 'me'};
     return {v: 'home'};
   }
@@ -581,38 +585,35 @@ window.APP = window.APP || {};
       var el = document.getElementById('poolText');
       var txt = (el && el.value) || '';
       var p = APP.agent.parsePoolText(txt);
-      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
       if (!p.list.length) {
-        s.poolMsg = p.bad.length ? p.bad.join('；') : '没解析出任何条目';
-        s.poolErr = true;
+        APP.ui.poolMsg = p.bad.length ? p.bad.join('；') : '没解析出任何条目';
+        APP.ui.poolErr = true;
         APP.render();
         return;
       }
       var merged = APP.agent.readPool().concat(p.list);
       var r = APP.agent.writePool(merged);
-      s.poolMsg = r.ok ? ('已存到本机，共 ' + r.n + ' 个 key' + (p.bad.length ? '；' + p.bad.join('；') : '')) : r.err;
-      s.poolErr = !r.ok;
+      APP.ui.poolMsg = r.ok ? ('已存到本机，共 ' + r.n + ' 个 key' + (p.bad.length ? '；' + p.bad.join('；') : '')) : r.err;
+      APP.ui.poolErr = !r.ok;
       APP.render();
     },
     poolClear: function () {
       APP.agent._resetPool();
-      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
-      s.poolMsg = '已清空本机的 key 池';
-      s.poolErr = false;
+      APP.ui.poolMsg = '已清空本机的 key 池';
+      APP.ui.poolErr = false;
       APP.render();
     },
     poolExport: function () {
       var txt = APP.agent.poolText();
-      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
-      if (!txt) { s.poolMsg = '池子是空的，没什么可导出'; s.poolErr = true; APP.render(); return; }
+      if (!txt) { APP.ui.poolMsg = '池子是空的，没什么可导出'; APP.ui.poolErr = true; APP.render(); return; }
       var blob = new Blob([txt], {type: 'text/plain'});
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'agent-keys.txt';
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-      s.poolMsg = '已导出（明文！自己收好，别提交）';
-      s.poolErr = false;
+      APP.ui.poolMsg = '已导出（明文！自己收好，别提交）';
+      APP.ui.poolErr = false;
       APP.render();
     },
     poolImport: function () {
@@ -621,24 +622,29 @@ window.APP = window.APP || {};
     },
     poolFile: function (el) {
       var file = el.files && el.files[0];
-      var s = APP.session.coach || (APP.session.coach = {plan: null, offset: 0});
       if (!file) return;
       var reader = new FileReader();
       reader.onload = function () {
         var p = APP.agent.parsePoolText(reader.result);
         if (!p.list.length) {
-          s.poolMsg = p.bad.length ? p.bad.join('；') : '文件里没解析出条目';
-          s.poolErr = true;
+          APP.ui.poolMsg = p.bad.length ? p.bad.join('；') : '文件里没解析出条目';
+          APP.ui.poolErr = true;
           APP.render();
           return;
         }
         var r = APP.agent.writePool(APP.agent.readPool().concat(p.list));
-        s.poolMsg = r.ok ? ('已导入 ' + p.list.length + ' 个，共 ' + r.n + ' 个') : r.err;
-        s.poolErr = !r.ok;
+        APP.ui.poolMsg = r.ok ? ('已导入 ' + p.list.length + ' 个，共 ' + r.n + ' 个') : r.err;
+        APP.ui.poolErr = !r.ok;
         el.value = '';
         APP.render();
       };
       reader.readAsText(file);
+    },
+
+    toggleCoach: function (el) {
+      APP.store.setSetting('coach', !!el.checked);
+      U.toast(el.checked ? '已显示学习教练入口' : '已隐藏学习教练入口');
+      APP.render();
     },
 
     agentSaveKey: function () {

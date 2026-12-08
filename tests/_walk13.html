@@ -58,11 +58,14 @@ try{
   A._resetPool();
   chk('pool.cleared', !w.localStorage.getItem('frlearn.agent.pool'), A.readPool().length);
 
-  /* 6) 面板能渲染 */
+  /* 6) 配置面板在「我的」页的设置区（不在教练页） */
   w.fetch=orig;
-  w.APP.render(); await wait(400);
-  var txt=(w.document.body.textContent||'');
-  chk('coach.pool-panel', /Key 池（只存本机）/.test(txt) && /保存到本机/.test(txt), txt.length+'B');
+  w.location.hash='#/me'; w.APP.render(); await wait(500);
+  var meTxt=(w.document.body.textContent||'');
+  chk('settings.pool-panel', /学习教练/.test(meTxt) && /保存到本机/.test(meTxt), meTxt.length+'B');
+  w.location.hash='#/coach'; w.APP.render(); await wait(400);
+  var coachTxt=(w.document.body.textContent||'');
+  chk('coach.no-config', /问一句/.test(coachTxt) && !/保存到本机/.test(coachTxt), coachTxt.length+'B');
 } catch(e){ log.push('ERR:'+e.message); }
 document.title=log.join(' | ');
 }
